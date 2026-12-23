@@ -1,0 +1,228 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><title>Ma liseuse</title>
+<style>
+:root{--bg:#fff;--ink:#1d1a17;--ac:#f07c2e;--on:#1d1a17;--tint:color-mix(in srgb,var(--ac) 14%,var(--bg));--line:color-mix(in srgb,var(--ink) 16%,var(--bg))}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,system-ui,sans-serif}
+main{max-width:820px;margin:auto;padding:env(safe-area-inset-top) 16px calc(90px + env(safe-area-inset-bottom))}
+h1,h2,h3{font-family:ui-serif,Georgia,serif;margin:.6em 0 .3em}
+input,select,textarea,button{font:inherit;color:inherit;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg);min-height:44px}
+input,select,textarea{width:100%;margin:4px 0}input[type=color]{width:64px;padding:2px}
+button{cursor:pointer}.p{background:var(--ac);color:var(--on);border-color:var(--ac)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.end{justify-content:flex-end}
+.banner{height:180px;margin:0 -16px;background:var(--tint) center/cover}
+.avatar{width:104px;height:104px;border-radius:50%;border:4px solid var(--bg);background:var(--ac) center/cover;margin:-60px 4px 0 auto;position:relative}
+.badge{background:var(--tint);border:1px solid var(--ac);border-radius:99px;padding:1px 10px;font-size:13px}
+.tabs{display:flex;overflow-x:auto;border-bottom:1px solid var(--line);margin:12px 0}
+.tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;white-space:nowrap}.tabs .on{border-color:var(--ac);font-weight:700}
+.card{border:1px solid var(--line);border-radius:14px;padding:12px;margin:10px 0}.fav{background:var(--tint);border-color:var(--ac)}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.cover{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:4px;background:var(--line);display:grid;place-items:center;font-size:12px;text-align:center;overflow:hidden}
+.shelf{display:flex;flex-wrap:wrap;align-items:flex-end;row-gap:18px;background:repeating-linear-gradient(transparent 0 190px,var(--ac) 190px 198px,transparent 198px 208px)}
+.spine{height:190px;width:42px;margin-right:3px;padding:8px 0;border:0;border-radius:4px 4px 0 0;writing-mode:vertical-rl;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff;text-shadow:0 1px 2px #000;font:14px ui-serif,Georgia,serif;box-shadow:inset -5px 0 8px #0004}
+.item{display:flex;gap:10px;width:100%;text-align:left;margin:6px 0}.item .cover{width:48px;flex:none}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:space-around;background:var(--bg);border-top:1px solid var(--line);padding:6px 4px env(safe-area-inset-bottom)}
+nav[hidden]{display:none}nav button{border:0;flex:1}nav .on{background:var(--tint)}
+dialog{width:min(560px,94vw);max-height:88dvh;border:1px solid var(--ac);border-radius:16px;background:var(--bg);color:var(--ink)}
+
+[hidden]{display:none!important}svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+.banner{height:calc(210px + env(safe-area-inset-top));margin-top:calc(-1*env(safe-area-inset-top))}
+.tools{position:absolute;top:calc(env(safe-area-inset-top) + 12px);right:max(12px,calc(50% - 398px));display:flex;gap:8px}
+.tools button{width:44px;border-radius:50%;border:0;background:#0007;color:#fff}
+.name{font:italic 700 34px ui-serif,Georgia,serif;margin:4px 0}
+.badge{padding:6px 16px;font-weight:700;box-shadow:0 2px 12px color-mix(in srgb,var(--ac) 45%,transparent)}
+.tabs{border:0;justify-content:space-between}.tabs button{border:0;border-radius:99px}.tabs span{display:none}.tabs .on{background:var(--tint);padding:8px 18px}.tabs .on span{display:inline;margin-left:6px}
+.fav{background:color-mix(in srgb,var(--ac) 32%,var(--bg));border:2px solid color-mix(in srgb,var(--ac) 55%,var(--bg))}.fav button{border:0;background:none}
+.nowrap{flex-wrap:nowrap}.round{width:44px;flex:none;border-radius:50%;padding:0}.dark{background:var(--ink);color:var(--bg)}
+.shelf{background:none;row-gap:0;margin-top:12px}.slot{height:208px;width:44px;padding:0 2px;display:flex;align-items:flex-end;border-bottom:6px solid var(--line);margin-bottom:16px}
+.spine{width:40px;margin:0;padding:6px 0;background-size:cover;background-position:center;display:flex;justify-content:center;align-items:center;font:700 12px system-ui,sans-serif;writing-mode:horizontal-tb}
+.spine span{writing-mode:vertical-rl;transform:rotate(180deg);max-height:100%;overflow:hidden;text-overflow:ellipsis}
+nav button{display:flex;flex-direction:column;align-items:center;font-size:11px;padding:4px 0;background:none}nav .on{background:none;color:var(--ac);font-weight:700}
+</style></head>
+<body><main id="app"></main><nav id="nav" hidden></nav><dialog id="dlg"></dialog>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script type="module">
+const SUPABASE_URL='https://lttgnlmpgbtmcrfhfgia.supabase.co',SUPABASE_KEY='sb_publishable_HR_l9lRNToChXo83AN6HLQ_kvpWPEUl';
+const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+const $=s=>document.querySelector(s), app=$('#app'), dlg=$('#dlg');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const ST={en_cours:'En cours',a_lire:'À lire',termine:'Terminés',en_pause:'En pause'};
+let S={page:'profil',tab:'apercu',view:'shelf',filter:'',books:[],favs:[],notes:[]};
+const ok=r=>{if(r.error){alert(r.error.message);throw r.error}return r.data};
+const url=p=>p?sb.storage.from('media').getPublicUrl(p).data.publicUrl:'';
+const isRead=b=>b.status==='termine'||b.finished_at||b.reread_count>0;
+const list=s=>s.split(',').map(x=>x.trim()).filter(Boolean);
+const norm=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const cover=b=>b.cover_url?`<img class="cover" src="${esc(b.cover_url)}" alt="${esc(b.title)}">`:`<span class="cover">${esc(b.title)}</span>`;
+
+function theme(bg,ac){
+ const on=h=>{const [r,g,b]=[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));return r*.299+g*.587+b*.114>140?'#1d1a17':'#ffffff'};
+ const s=document.documentElement.style;
+ s.setProperty('--bg',bg);s.setProperty('--ink',on(bg));s.setProperty('--ac',ac);s.setProperty('--on',on(ac));
+}
+async function load(){
+ const get=(t,o)=>sb.from(t).select('*').order(o).then(ok);
+ const [p,pr,books,favs,notes]=await Promise.all([get('profiles','user_id'),get('user_preferences','user_id'),get('books','created_at'),get('favorite_books','position'),get('notes_and_words','created_at')]);
+ Object.assign(S,{profile:p[0],prefs:pr[0],books,favs,notes});
+ theme(S.profile.bg_color,S.profile.accent_color);render();
+}
+function auth(){
+ $('#nav').hidden=true;theme('#ffffff','#f07c2e');
+ app.innerHTML=`<h1>Ma liseuse</h1><form id="f"><input name="email" type="email" placeholder="E-mail" autocomplete="email" required><input name="pw" type="password" placeholder="Mot de passe (8 caractères min.)" minlength="8" required><div class="row"><button class="p" value="in">Se connecter</button><button value="up">Créer un compte</button></div><p id="msg" role="alert"></p></form>`;
+ $('#f').onsubmit=async e=>{e.preventDefault();const f=e.target,c={email:f.email.value,password:f.pw.value},up=e.submitter?.value==='up',msg=$('#msg');
+  msg.textContent='Connexion en cours…';
+  const {data,error}=up?await sb.auth.signUp({...c,options:{emailRedirectTo:location.href}}):await sb.auth.signInWithPassword(c);
+  msg.textContent=error?(/load failed|fetch/i.test(error.message)?'Impossible de joindre le serveur. Ouvrez l’application dans Safari depuis son adresse GitHub Pages, pas dans un aperçu de fichier.':/not confirmed/i.test(error.message)?'Confirmez d’abord votre adresse avec l’e-mail reçu.':/invalid login/i.test(error.message)?'E-mail ou mot de passe incorrect.':error.message):up&&!data.session?'Ouvrez l’e-mail de confirmation, puis revenez ici vous connecter.':''};
+}
+const I={apercu:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',stats:'M4 4v16h16M8 16v-4M12 16V8M16 16v-6',etageres:'M3 6h6l2 2h10v11H3z',notes:'M5 19C6 9 12 4 20 4c0 8-5 13-13 13M4 20l9-9',moi:'M12 20C-4 10 6-1 12 7c6-8 16 3 0 13z',add:'M12 5v14M5 12h14',profil:'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c1-8 15-8 16 0'};
+const icon=k=>`<svg viewBox="0 0 24 24"><path d="${I[k]}"/></svg>`;
+function library(){
+ const bs=S.books.filter(b=>!S.filter||b.status===S.filter);
+ return `<h2>✓ ${S.filter?ST[S.filter]:'Tous mes livres'} (${bs.length})</h2><select id="filter"><option value="">Tous les dossiers</option>${Object.entries(ST).map(([k,v])=>`<option value="${k}" ${S.filter===k?'selected':''}>${v}</option>`).join('')}</select>
+ <div class="row nowrap"><input id="find" type="search" placeholder="Chercher dans ce dossier"><button class="round dark" data-a="nav" data-id="add" aria-label="Ajouter">＋</button><button class="round" data-a="view" aria-label="Changer de vue">${S.view==='shelf'?'☰':'▥'}</button></div>
+ ${!bs.length?'<p>Aucun livre ici. Touchez ＋ pour commencer.</p>':S.view==='shelf'?`<div class="shelf">${bs.map((b,i)=>`<div class="slot" data-t="${esc(norm(b.title+b.author))}"><button class="spine" data-a="book" data-id="${b.id}" style="height:${186+i*7%15}px;background-color:${esc(b.spine_color)};${b.cover_url?`background-image:linear-gradient(#0006,#0006),url('${esc(encodeURI(b.cover_url).replace(/'/g,'%27'))}')`:''}"><span>${esc(b.title)}</span></button></div>`).join('')}</div>`
+ :bs.map(b=>`<button class="item" data-t="${esc(norm(b.title+b.author))}" data-a="book" data-id="${b.id}">${cover(b)}<span><b>${esc(b.title)}</b><br>${esc(b.author)}<br>${ST[b.status]} ${'★'.repeat(b.rating)}${b.reread_count?`, ${b.reread_count} relecture(s)`:''}</span></button>`).join('')}`;
+}
+function tabContent(){
+ if(S.tab==='etageres')return library();
+ if(S.tab==='stats'){const r=S.books.filter(isRead),n=r.filter(b=>b.rating),y=String(new Date().getFullYear());
+  return [['Livres lus',r.length],['Terminés en '+y,r.filter(b=>b.finished_at?.startsWith(y)).length],['En cours',S.books.filter(b=>b.status==='en_cours').length],['Relectures',S.books.reduce((a,b)=>a+b.reread_count,0)],['Note moyenne',n.length?(n.reduce((a,b)=>a+b.rating,0)/n.length).toFixed(1)+' / 5':'aucune'],['Mots et citations',S.notes.length]].map(([k,v])=>`<div class="card row"><span style="flex:1">${k}</span><h2>${v}</h2></div>`).join('')}
+ if(S.tab==='notes')return S.notes.map(n=>`<div class="card"><b>${esc(n.content)}</b><br><small>${n.kind}, ${esc(S.books.find(b=>b.id===n.book_id)?.title)}${n.page?', p. '+n.page:''}</small><p>${esc(n.note)}</p><div class="row"><button data-a="review" data-id="${n.id}">${n.review_status==='acquis'?'Acquis ✓':'À revoir'}</button><button data-a="delnote" data-id="${n.id}">Supprimer</button></div></div>`).join('')||'<p>Ouvrez un livre pour y ajouter un mot ou une citation.</p>';
+ const cur=S.books.filter(b=>b.status==='en_cours');
+ return `<section class="card fav"><div class="row"><h3 style="flex:1">♡ Favorite Books</h3><button data-a="favs" aria-label="Modifier mes favoris">✎</button></div><div class="grid">${[1,2,3,4].map(i=>{const b=S.books.find(x=>x.id===S.favs.find(f=>f.position===i)?.book_id);return b?cover(b):'<span class="cover">Libre</span>'}).join('')}</div></section><h3>En cours</h3>${cur.map(b=>`<button class="item" data-a="book" data-id="${b.id}">${cover(b)}<b>${esc(b.title)}</b></button>`).join('')||'<p>Aucune lecture en cours.</p>'}`;
+}
+function titles(){
+ const T=[[1,'Première page'],[10,'Rat de bibliothèque'],[30,'Dévoreur de pages'],[75,'Gardien des étagères'],[150,'Grand bibliothécaire'],[300,'Légende d’encre']];
+ const Y=[[100,'Centurion'],[50,'Insatiable'],[30,'Marathonien']];
+ const read=S.books.filter(isRead),n=read.length,years={};
+ read.forEach(b=>{const y=b.finished_at?.slice(0,4);if(y)years[y]=(years[y]||0)+1});
+ const now=new Date().getFullYear(),c=years[now]||0,cur=T.filter(t=>n>=t[0]).pop(),next=T.find(t=>n<t[0]),goal=[...Y].reverse().find(t=>c<t[0]);
+ const won=Object.entries(years).flatMap(([y,k])=>{const t=Y.find(t=>k>=t[0]);return t?[`${t[1]} ${y}`]:[]});
+ return `<div class="row" style="margin-top:10px">${[cur?.[1],...won].filter(Boolean).map(t=>`<span class="badge">✦ ${t}</span>`).join('')}</div>
+ <p><small>${next?`À vie : encore ${next[0]-n} livre(s) pour « ${next[1]} ».`:'Tous les titres à vie sont obtenus.'}<br>${goal?`En ${now} : ${c} sur ${goal[0]} pour « ${goal[1]} ».`:''}</small></p>`;
+}
+function render(){
+ const p=S.profile;
+ $('#nav').hidden=false;
+ const cur=S.page!=='profil'?S.page:['etageres','notes'].includes(S.tab)?S.tab:'profil';
+ $('#nav').innerHTML=[['moi','Pour moi'],['etageres','Étagères'],['add','Ajouter'],['notes','Annotations'],['profil','Profil']].map(([k,v])=>`<button data-a="nav" data-id="${k}" class="${cur===k?'on':''}">${icon(k)}${v}</button>`).join('');
+ if(S.page==='moi'){app.innerHTML=`<h1>Pour moi</h1><button class="p" data-a="reco">Actualiser les suggestions</button><div id="reco">${S.reco||'<p>Renseignez vos goûts dans Réglages ou notez des livres 4 ou 5.</p>'}</div>`;return}
+ app.innerHTML=`<div class="banner" style="background-image:url('${url(p.banner_path)}')"></div><div class="tools"><button data-a="nav" data-id="set" aria-label="Modifier le profil">✎</button><button data-a="nav" data-id="colors" aria-label="Réglages">⚙</button></div><div class="avatar" style="background-image:url('${url(p.avatar_path)}')"></div><h1 class="name">${esc(p.display_name)}</h1><div class="row">${p.username?'@'+esc(p.username):''}${p.badge?`<span class="badge">${esc(p.badge)}</span>`:''}</div>${titles()}<p>${esc(p.bio)}</p><div class="row"><span><b>${S.books.filter(isRead).length}</b> livres lus</span><span><b>${S.books.filter(b=>b.status==='en_cours').length}</b> en cours</span></div><div class="tabs">${[['apercu','Aperçu'],['stats','Statistiques'],['etageres','Étagères / Dossiers'],['notes','Annotations / Mots']].map(([k,v])=>`<button data-a="tab" data-id="${k}" class="${S.tab===k?'on':''}" aria-label="${v}">${icon(k)}<span>${v}</span></button>`).join('')}</div>${tabContent()}`;
+}
+function modal(html,save){
+ dlg.innerHTML=`<form>${html}<div class="row end"><button type="button" id="x">Fermer</button><button class="p">Enregistrer</button></div></form>`;
+ $('#x').onclick=()=>dlg.close();
+ dlg.querySelector('form').onsubmit=async e=>{e.preventDefault();const b=e.submitter;if(b)b.disabled=true;try{await save(e.target);dlg.close();await load()}finally{if(b)b.disabled=false}};
+ if(!dlg.open)dlg.showModal();
+}
+function spine(src,seed){
+ const fallback=`hsl(${[...seed].reduce((a,c)=>a+c.charCodeAt(0),0)*7%360} 45% 35%)`;
+ const hex=c=>'#'+c.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');
+ const canvas=document.createElement('canvas');canvas.width=canvas.height=1;const x=canvas.getContext('2d');
+ x.fillStyle=fallback;x.fillRect(0,0,1,1);const def=hex([...x.getImageData(0,0,1,1).data].slice(0,3));
+ if(!src)return Promise.resolve(def);
+ return new Promise(res=>{const i=new Image();i.crossOrigin='anonymous';i.onerror=()=>res(def);i.onload=()=>{try{x.drawImage(i,0,0,1,1);res(hex([...x.getImageData(0,0,1,1).data].slice(0,3)))}catch{res(def)}};i.src=src});
+}
+function bookForm(b={}){
+ modal(`${b.id?'':'<div class="row"><input id="q" placeholder="Titre ou auteur" style="flex:1"><button type="button" id="go">Chercher</button></div><div id="res"></div>'}
+ <input name="title" placeholder="Titre" value="${esc(b.title)}" required><input name="author" placeholder="Auteur" value="${esc(b.author)}">
+ <select name="status">${Object.entries(ST).map(([k,v])=>`<option value="${k}" ${b.status===k?'selected':''}>${v}</option>`).join('')}</select>
+ <label>Note sur 5 (0 = sans note)<input name="rating" type="number" min="0" max="5" value="${b.rating||0}"></label>
+ <label>Début<input name="started_at" type="date" value="${b.started_at||''}"></label><label>Fin<input name="finished_at" type="date" value="${b.finished_at||''}"></label>
+ <label>Relectures<input name="reread_count" type="number" min="0" value="${b.reread_count||0}"></label>
+ <label>Couleur de la tranche <input name="spine_color" type="color" value="${b.spine_color||'#6b4f3a'}"></label>
+ ${b.id?'<div class="row"><button type="button" id="note">Ajouter un mot ou une citation</button><button type="button" id="del">Supprimer le livre</button></div>':''}`,
+ async f=>{const d=Object.fromEntries(new FormData(f));
+  Object.assign(d,{rating:+d.rating,reread_count:+d.reread_count,started_at:d.started_at||null,finished_at:d.finished_at||null,cover_url:b.cover_url||null,subjects:b.subjects||[]});
+  ok(await (b.id?sb.from('books').update(d).eq('id',b.id):sb.from('books').insert(d)))});
+ const f=dlg.querySelector('form');
+ if(b.id){$('#note').onclick=()=>noteForm(b.id);$('#del').onclick=async()=>{if(confirm('Supprimer ce livre et ses notes ?')){ok(await sb.from('books').delete().eq('id',b.id));dlg.close();load()}};return}
+ $('#q').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('#go').click()}};
+ $('#go').onclick=async()=>{const q=$('#q').value.trim();if(!q)return;$('#res').textContent='Recherche…';
+  try{const docs=await ol({q,limit:6});$('#res').innerHTML=docs.map((d,i)=>`<button type="button" class="item" data-i="${i}">${cover(d)}<span>${esc(d.title)}<br>${esc(d.author)}</span></button>`).join('')||'Aucun résultat : saisissez le livre ci-dessous.';
+   $('#res').querySelectorAll('button').forEach(el=>el.onclick=async()=>{Object.assign(b,docs[el.dataset.i]);f.title.value=b.title;f.author.value=b.author;f.spine_color.value=await spine(b.cover_url,b.title);$('#res').innerHTML=''})}
+  catch{$('#res').textContent='Recherche indisponible, réessayez.'}};
+}
+function noteForm(book_id){
+ modal(`<h3>Carnet</h3><select name="kind"><option value="mot">Mot</option><option value="citation">Citation</option></select><textarea name="content" placeholder="Mot ou extrait" required></textarea><input name="page" type="number" min="1" placeholder="Page"><textarea name="note" placeholder="Définition ou note"></textarea>`,
+ async f=>{const d=Object.fromEntries(new FormData(f));ok(await sb.from('notes_and_words').insert({...d,page:d.page||null,book_id}))});
+}
+function favForm(){
+ const read=S.books.filter(isRead);
+ modal(`<h3>Mes 4 favoris (livres lus)</h3>${[1,2,3,4].map(i=>`<select name="${i}"><option value="">Emplacement ${i} libre</option>${read.map(b=>`<option value="${b.id}" ${S.favs.some(f=>f.position===i&&f.book_id===b.id)?'selected':''}>${esc(b.title)}</option>`).join('')}</select>`).join('')}`,
+ async f=>{const rows=[...new FormData(f)].filter(x=>x[1]).map(([k,v])=>({position:+k,book_id:v}));
+  if(new Set(rows.map(r=>r.book_id)).size<rows.length){alert('Choisissez quatre livres différents.');throw new Error('doublon')}
+  ok(await sb.from('favorite_books').delete().eq('user_id',S.profile.user_id));if(rows.length)ok(await sb.from('favorite_books').insert(rows))});
+}
+async function upload(file,kind){
+ const img=await createImageBitmap(file),k=Math.min(1,1600/img.width),c=document.createElement('canvas');
+ c.width=img.width*k;c.height=img.height*k;c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+ const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.85)),path=`${S.profile.user_id}/${kind}-${Date.now()}.jpg`;
+ ok(await sb.storage.from('media').upload(path,blob,{contentType:'image/jpeg'}));
+ const old=S.profile[kind+'_path'];if(old)await sb.storage.from('media').remove([old]);
+ return path;
+}
+function settings(){
+ const p=S.profile,r=S.prefs;
+ const color=(n,l)=>`<label>${l}<span class="row"><input type="color" name="${n}" value="${p[n]}"><input data-hex="${n}" value="${p[n]}" pattern="#[0-9a-fA-F]{6}" maxlength="7" style="width:120px"></span></label>`;
+ modal(`<h3>Profil</h3><input name="display_name" placeholder="Nom d’affichage" value="${esc(p.display_name)}"><input name="username" placeholder="Pseudo" value="${esc(p.username)}"><input name="badge" placeholder="Badge (facultatif)" value="${esc(p.badge)}"><textarea name="bio" maxlength="160" placeholder="Bio courte">${esc(p.bio)}</textarea>
+ <label>Bannière<input type="file" name="banner" accept="image/*"></label><label>Photo de profil<input type="file" name="avatar" accept="image/*"></label>
+ ${color('bg_color','Couleur de fond')}${color('accent_color','Couleur d’accent')}
+ <h3>Mes goûts</h3><input name="genres" placeholder="Genres : philosophy, classics" value="${esc(r.genres.join(', '))}"><input name="authors" placeholder="Auteurs : Albert Camus, …" value="${esc(r.authors.join(', '))}"><input name="excluded" placeholder="Sujets exclus" value="${esc(r.excluded.join(', '))}">
+ <div class="row"><button type="button" id="exp">Exporter en JSON</button><label>Importer<input type="file" id="imp" accept=".json"></label><button type="button" id="out">Se déconnecter</button></div>`,
+ async f=>{const v=n=>f.elements[n].value.trim();
+  const d={display_name:v('display_name'),username:v('username').replace(/^@/,'')||null,badge:v('badge'),bio:v('bio'),bg_color:v('bg_color'),accent_color:v('accent_color')};
+  for(const k of ['banner','avatar']){const file=f.elements[k].files[0];if(file)d[k+'_path']=await upload(file,k)}
+  ok(await sb.from('profiles').update(d).eq('user_id',p.user_id));
+  ok(await sb.from('user_preferences').update({genres:list(v('genres')),authors:list(v('authors')),excluded:list(v('excluded'))}).eq('user_id',p.user_id));S.reco=''});
+ const f=dlg.querySelector('form');
+ f.oninput=e=>{const h=e.target.dataset.hex;if(h){if(!/^#[0-9a-f]{6}$/i.test(e.target.value))return;f.elements[h].value=e.target.value}else if(e.target.type==='color')f.querySelector(`[data-hex="${e.target.name}"]`).value=e.target.value;theme(f.elements.bg_color.value,f.elements.accent_color.value)};
+ dlg.onclose=()=>theme(S.profile.bg_color,S.profile.accent_color);
+ $('#out').onclick=()=>{dlg.close();sb.auth.signOut()};
+ $('#exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({profile:p,prefs:r,books:S.books,favorites:S.favs,notes:S.notes},null,2)],{type:'application/json'}));a.download='liseuse.json';a.click()};
+ $('#imp').onchange=async e=>{let j;try{j=JSON.parse(await e.target.files[0].text())}catch{return alert('Fichier JSON illisible.')}
+  if(!confirm('Importer et fusionner livres, notes et favoris ?'))return;
+  for(const [t,rows] of [['books',j.books],['notes_and_words',j.notes],['favorite_books',j.favorites]])if(rows?.length)ok(await sb.from(t).upsert(rows.map(x=>({...x,user_id:p.user_id}))));
+  dlg.close();load()};
+}
+async function ol(params){
+ const u=new URLSearchParams({fields:'key,title,author_name,cover_i,subject',lang:'fr',...params});
+ const r=await fetch('https://openlibrary.org/search.json?'+u);if(!r.ok)throw new Error(r.status);
+ return (await r.json()).docs.map(d=>({title:d.title,author:d.author_name?.[0]||'',cover_url:d.cover_i?`https://covers.openlibrary.org/b/id/${d.cover_i}-M.jpg`:null,subjects:(d.subject||[]).slice(0,15)}));
+}
+async function reco(){
+ const box=$('#reco');box.textContent='Recherche de suggestions…';
+ const FR={philosophie:'philosophy',classiques:'classics','grands classiques':'classics',roman:'fiction',histoire:'history','poésie':'poetry',policier:'detective','science-fiction':'science fiction'};
+ const mix=a=>a.sort(()=>Math.random()-.5);
+ const top=mix(S.books.filter(b=>b.rating>=4)).slice(0,3);
+ const generic=/fiction|general|accessible|large type|language|reading level/i;
+ const queries=[
+  ...mix([...S.prefs.authors]).slice(0,3).map(a=>({p:{author:a},why:`Parce que tu as aimé ${a}`})),
+  ...top.filter(b=>b.author).map(b=>({p:{author:b.author},why:`Parce que tu as aimé ${b.title}`})),
+  ...mix([...S.prefs.genres]).slice(0,3).map(g=>({p:{subject:FR[g.toLowerCase()]||g},why:`Genre : ${g}`})),
+  ...top.flatMap(b=>{const s=b.subjects?.find(x=>!generic.test(x));return s?[{p:{subject:s},why:`Proche de ${b.title}`}]:[]})];
+ const res=await Promise.allSettled(queries.map(q=>ol({...q.p,sort:'rating',limit:20}).then(d=>d.map(x=>({...x,why:q.why})))));
+ const seen=new Set(S.books.map(b=>norm(b.title))),bad=[...S.prefs.excluded.map(norm),'comic','manga','graphicnovel'].filter(Boolean);
+ const lists=res.map(r=>(r.value||[]).filter(d=>!d.subjects.some(s=>bad.some(x=>norm(s).includes(x))))),out=[];
+ for(let i=0;i<20&&out.length<10;i++)for(const l of lists){const d=l[i];if(d&&!seen.has(norm(d.title))&&out.length<10){seen.add(norm(d.title));out.push(d)}}
+ S.found=out;
+ S.reco=out.map((d,i)=>`<div class="item card">${cover(d)}<span style="flex:1"><b>${esc(d.title)}</b><br>${esc(d.author)}<br><small>${esc(d.why)}</small></span><button data-a="want" data-id="${i}">À lire</button></div>`).join('')||'<p>Aucune suggestion. Ajoutez un auteur ou un genre dans Réglages, puis réessayez.</p>';
+ box.innerHTML=S.reco;
+}
+document.addEventListener('click',async e=>{
+ const el=e.target.closest('[data-a]');if(!el)return;const {a,id}=el.dataset;
+ if(a==='nav'){if(id==='add')return bookForm();if(id==='set')return settings();if(id==='colors'){settings();dlg.querySelector('[name=bg_color]').scrollIntoView();return}if(id==='moi')S.page=id;else{S.page='profil';S.tab=id==='profil'?'apercu':id}render()}
+ if(a==='tab'){S.tab=id;render()}
+ if(a==='view'){S.view=S.view==='shelf'?'list':'shelf';render()}
+ if(a==='book')bookForm(S.books.find(b=>b.id===id));
+ if(a==='favs')favForm();
+ if(a==='reco')reco();
+ if(a==='want'){el.disabled=true;const {why,...b}=S.found[id];ok(await sb.from('books').insert({...b,spine_color:await spine(b.cover_url,b.title)}));el.textContent='Ajouté ✓';S.reco=$('#reco').innerHTML;S.books=ok(await sb.from('books').select('*').order('created_at'))}
+ if(a==='review'){const n=S.notes.find(x=>x.id===id);ok(await sb.from('notes_and_words').update({review_status:n.review_status==='acquis'?'a_revoir':'acquis'}).eq('id',id));load()}
+ if(a==='delnote'&&confirm('Supprimer cette entrée ?')){ok(await sb.from('notes_and_words').delete().eq('id',id));load()}
+});
+document.addEventListener('change',e=>{if(e.target.id==='filter'){S.filter=e.target.value;render()}});
+document.addEventListener('input',e=>{if(e.target.id==='find'){const q=norm(e.target.value);app.querySelectorAll('[data-t]').forEach(el=>el.hidden=!el.dataset.t.includes(q))}});
+let uid;
+sb.auth.onAuthStateChange((_,s)=>setTimeout(()=>{const id=s?.user.id||null;if(id===uid)return;uid=id;if(id)load();else{S.reco='';S.page='profil';auth()}},0));
+</script></body></html>

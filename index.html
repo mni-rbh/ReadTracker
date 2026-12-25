@@ -58,7 +58,9 @@ const bg=u=>u?`style="background-image:url('${esc(u)}')"`:'';
 const cover=(b,c='')=>`<div class="cover ${c}" ${bg(b.cover_url)}>${b.cover_url?'':esc(b.title)}</div>`;
 const byId=id=>S.books.find(b=>b.id===id);
 const author=b=>S.authors.find(a=>a.id===b?.author_id)?.name||b?.author||'';
-const isRead=b=>b.status==='termine'||b.finished_at||b.reread_count>0;
+const dates=b=>[...new Set([...(b?.read_dates||[]),b?.finished_at].filter(Boolean))].sort();
+const isRead=b=>b.status==='termine'||b.reread_count>0||dates(b).length>0;
+const fr=d=>new Date(d).toLocaleDateString('fr-FR');
 const opts=(o,cur)=>Object.entries(o).map(([k,v])=>`<option value="${esc(k)}" ${k===cur?'selected':''}>${esc(v)}</option>`).join('');
 const file=(f,n)=>f.elements[n]?.files[0];
 
@@ -66,7 +68,7 @@ async function load(){
  const all=(t,o='id')=>q(sb.from(t).select('*').order(o));
  const [books,authors,notes,favs,p,sessions,challenges]=await Promise.all([all('books','created_at'),all('authors','name'),all('notes_and_words','created_at'),all('favorite_books','position'),all('profiles','user_id'),all('reading_sessions','started_at'),all('challenges','created_at')]);
  const uid=(await sb.auth.getUser()).data.user.id;
- Object.assign(S,{uid,books,authors,notes,favs,sessions,challenges,me:p[0]||await q(sb.from('profiles').insert({user_id:uid}).select().single())});
+ Object.assign(S,{uid,books,authors,notes,favs,sessions:sessions.filter(x=>x.status!=='paused'),paused:sessions.filter(x=>x.status==='paused'),challenges,me:p[0]||await q(sb.from('profiles').insert({user_id:uid}).select().single())});
  const n=books.filter(isRead).length;if(n>(S.me.books_read_max||0)){await q(sb.from('profiles').update({books_read_max:n}).eq('user_id',uid));S.me.books_read_max=n}
  render();
 }
@@ -95,6 +97,7 @@ function bookFields(b={}){
  <div class="stat">${Object.entries(ST).map(([k,v])=>`<label><input type="radio" name="status" value="${k}" ${k===(b.status||'en_cours')?'checked':''}><i style="background:${DOTS[k]}"></i>${v}</label>`).join('')}</div>
  <label>Date de début<input type="date" name="started_at" value="${b.started_at||''}"></label>
  <label>Date de fin<input type="date" name="finished_at" value="${b.finished_at||''}"></label>
+ ${b.id?`<div class="card"><b>Relecture</b>${dates(b).filter(d=>d!==b.finished_at).map(d=>`<label class="row"><input type="checkbox" name="rd" value="${d}" checked>Relu le ${fr(d)}</label>`).join('')}<label>Ajouter une date de relecture<input type="date" name="reread"></label></div>`:''}
  <div class="card">${Object.keys(GENRES).map(g=>`<label class="row"><input type="checkbox" name="g" value="${g}" ${b.genres?.includes(g)?'checked':''}>${g}</label>`).join('')}</div>
  <div>Note ${stars(b.rating)}<input type="range" name="rating" min="0" max="5" step="0.5" value="${b.rating||0}" aria-label="Note sur 5"></div>
  <textarea name="review" rows="5" placeholder="Critique / résumé">${esc(b.review)}</textarea>`;
@@ -106,6 +109,9 @@ async function saveBook(f,b){
  const d={title:v('title'),author:name,author_id:a?.id||null,published_on:v('published_on')||null,pages:+v('pages')||null,current_page:+v('current_page')||0,status:f.elements.status.value,started_at:v('started_at')||null,finished_at:v('finished_at')||(f.elements.status.value==='termine'&&b?.status!=='termine'?today():null),genres:new FormData(f).getAll('g'),rating:+v('rating')||null,review:v('review')};
  if(d.status==='termine'&&d.pages)d.current_page=d.pages;
  if(!b)d.date_added=today();
+ const fd=new FormData(f),kept=fd.getAll('rd'),extra=fd.get('reread'),before=b?dates(b).filter(x=>x!==b.finished_at):[];
+ d.read_dates=[...new Set([d.finished_at,...kept,extra].filter(Boolean))].sort();
+ d.reread_count=Math.max(0,d.read_dates.length-1,(b?.reread_count||0)+(extra?1:0)-(before.length-kept.length));
  if(file(f,'cover'))d.cover_url=url(await upload(file(f,'cover'),'cover'));
  await q(b?sb.from('books').update(d).eq('id',b.id):sb.from('books').insert(d));
 }
@@ -116,12 +122,12 @@ const keep=s=>{try{s?localStorage.rt_session=JSON.stringify(s):delete localStora
 const secs=s=>s?Math.floor((s.acc+(s.since?Date.now()-s.since:0))/1000):0;
 const clock=n=>[n/3600,n/60%60,n%60].map(x=>String(Math.floor(x)).padStart(2,'0')).join(':');
 const reached=i=>i.read?i.page:Math.max(i.page,byId(i.id)?.current_page||0);
-const finished=i=>{const b=byId(i.id);return !!b&&!i.read&&(b.status==='termine'||(b.pages&&i.start<b.pages&&reached(i)>=b.pages))};
-const added=s=>s?S.notes.filter(n=>Date.parse(n.created_at)>=s.start).length:0;
+const finished=i=>{const b=byId(i.id);return !!b&&((!i.read&&b.status==='termine')||!!(b.pages&&i.start<b.pages&&reached(i)>=b.pages))};
+const added=s=>!s?0:s.notes?S.notes.filter(n=>s.notes.includes(n.id)).length:S.notes.filter(n=>Date.parse(n.created_at)>=s.start).length;
 const totals=s=>(s?.items||[]).reduce((t,i)=>{t.pages+=Math.max(0,reached(i)-i.start);if(finished(i))t.done++;return t},{pages:0,done:0});
-const when=b=>String((isRead(b)&&b.finished_at)||b.date_added||b.created_at||'').slice(0,10);
+const when=b=>String((S.sort.startsWith('first')?dates(b)[0]:dates(b).at(-1))||b.date_added||b.created_at||'').slice(0,10);
 function streak(){
- const days=new Set(S.sessions.filter(x=>x.duration_seconds>=60||x.pages_read>0).map(x=>new Date(x.ended_at).toLocaleDateString('sv')));
+ const days=new Set([...S.sessions,...S.paused].filter(x=>x.duration_seconds>=60||x.pages_read>0).map(x=>new Date(x.ended_at).toLocaleDateString('sv')));
  const d=new Date();d.setHours(12);const day=()=>d.toLocaleDateString('sv');
  if(!days.has(day()))d.setDate(d.getDate()-1);let n=0;while(days.has(day())){n++;d.setDate(d.getDate()-1)}
  return {n,today:days.has(new Date().toLocaleDateString('sv'))};
@@ -146,15 +152,28 @@ function challenge(){
  $('#cs').oninput=e=>$('#cl').querySelectorAll('label').forEach(l=>l.style.display=l.dataset.k.includes(norm(e.target.value))?'':'none');
 }
 const TABS={fav:'M12 20C5 15 3 12 3 8.500C3 4 9 3 12 7c3-4 9-3 9 1.500 0 3.500-2 6.500-9 11.500z',stats:'M4 20V11h4v9M10 20V4h4v16M16 20v-6h4v6M3 20h18',dir:'M3 6h6l2 3h10v11H3z'};
+const thumbs=ids=>`<div class="row" style="margin:8px 0">${(ids||[]).map(byId).filter(Boolean).map(b=>`<div style="width:46px" title="${esc(b.title)}">${cover(b)}</div>`).join('')}</div>`;
+async function park(){
+ const s=sess();if(!s)return;if(s.since){s.acc+=Date.now()-s.since;s.since=null}
+ await q(sb.from('reading_sessions').insert({status:'paused',state:s,started_at:new Date(s.start).toISOString(),ended_at:new Date().toISOString(),duration_seconds:secs(s),pages_read:totals(s).pages,quotes_added:added(s),book_ids:s.items.map(i=>i.id)}));keep(null);
+}
+async function resume(id){
+ const row=S.paused.find(x=>x.id===id);await park();const s=row.state;
+ for(const i of s.items){const c=byId(i.id)?.current_page||0;if(!i.read&&c>i.page){i.start+=c-i.page;i.page=c}}
+ s.since=Date.now();keep(s);await q(sb.from('reading_sessions').delete().eq('id',id));await load();
+}
 const VIEWS={
+ history(){const l=[...S.sessions].sort((a,b)=>b.ended_at.localeCompare(a.ended_at));return `<h1>Historique</h1><button data-a="go" data-id="session">‹ Retour à la session</button>${l.map(x=>`<div class="card"><b>${fr(x.ended_at)}</b> <small>${clock(x.duration_seconds)}</small><br>${x.pages_read} pages · ${x.finished_ids?x.finished_ids.length:'—'} livre(s) fini(s) · ${x.quotes_added} citation(s)${thumbs(x.book_ids)}</div>`).join('')||'<p>Aucune session terminée.</p>'}`},
  session(){const s=S.live,t=totals(s);return `<h1>Session de lecture</h1>${flame()}<div class="time" id="time">${clock(secs(s))}</div>
  <div class="row"><button class="p grow" data-a="toggle">${!s?'Commencer':s.since?'Mettre en pause':'Reprendre'}</button>${s?'<button class="grow" data-a="end">Terminer</button>':''}</div>
  <div class="three card"><span><h2>${t.pages}</h2>pages</span><span><h2>${t.done}</h2>livres finis</span><span><h2>${added(s)}</h2>citations</span></div>
  ${(s?.items||[]).map((i,n)=>{const b=byId(i.id);return b?`<div class="card row">${cover(b,'mini')}<span class="grow"><b>${esc(b.title)}</b><br><small>${b.pages?Math.min(100,Math.round(reached(i)/b.pages*100))+' %':''}</small></span><label style="width:90px">Page<input type="number" min="0" data-page="${n}" value="${reached(i)}"></label></div>`:''}).join('')}
- <button data-a="pick">＋ Ajouter un livre à la session</button>${challengeList()}`},
- lib(){const list=S.books.filter(b=>(isRead(b)||b.status==='en_cours')&&(!S.genre||b.genres?.includes(S.genre))).sort((a,b)=>when(b).localeCompare(when(a))||String(b.created_at).localeCompare(a.created_at));if(S.sort==='old')list.reverse();
+ <button data-a="pick">＋ Ajouter un livre à la session</button> ${s?'<button data-a="park">Mettre de côté et ouvrir une autre</button>':''}
+ ${S.paused.map(p=>`<div class="card"><b>Session en pause</b> <small>${fr(p.started_at)} · ${clock(p.duration_seconds)} · ${p.pages_read} p.</small>${thumbs(p.book_ids)}<button class="p" data-a="resume" data-id="${p.id}">Reprendre la session</button></div>`).join('')}
+ <p><button data-a="go" data-id="history">Historique des sessions</button></p>${challengeList()}`},
+ lib(){const list=S.books.filter(b=>(isRead(b)||b.status==='en_cours')&&(!S.genre||b.genres?.includes(S.genre))).sort((a,b)=>when(b).localeCompare(when(a))||String(b.created_at).localeCompare(a.created_at));if(S.sort.endsWith('old'))list.reverse();
   const rows=[];for(let i=0;i<list.length;i+=5)rows.push(list.slice(i,i+5));
-  return `<h1>Bibliothèque</h1><div class="two"><select data-set="genre">${opts({'':'Tous les genres',...Object.fromEntries(Object.keys(GENRES).map(g=>[g,g]))},S.genre)}</select><select data-set="sort">${opts({recent:'Plus récents',old:'Plus anciens'},S.sort)}</select></div>
+  return `<h1>Bibliothèque</h1><div class="two"><select data-set="genre">${opts({'':'Tous les genres',...Object.fromEntries(Object.keys(GENRES).map(g=>[g,g]))},S.genre)}</select><select data-set="sort">${opts({recent:'Dernière lecture ↓',old:'Dernière lecture ↑',first:'Première lecture ↓',firstold:'Première lecture ↑'},S.sort)}</select></div>
   ${rows.map(r=>`<div class="shelf">${r.map(b=>`<button data-a="book" data-id="${b.id}" aria-label="${esc(b.title)}">${cover(b)}</button>`).join('')}</div>`).join('')||'<p>Aucun livre lu ou en cours ici.</p>'}
   <p><button data-a="others">À lire et en pause</button></p>`},
  add(){return `<h1>Ajouter un livre</h1><form id="addf">${bookFields()}<button class="p" style="width:100%">Ajouter</button></form>`},
@@ -201,7 +220,7 @@ function note(n={}){
  if(!S.books.length)return alert('Ajoutez d’abord un livre.');
  const cur=n.book_id||S.live?.items[0]?.id;
  sheet(`<button type="button" class="x" data-a="close" aria-label="Fermer">×</button><h3>Citation</h3><input type="search" id="bs" placeholder="Chercher un titre ou un auteur" autocomplete="off" value="${esc(bookItems().find(i=>i.id===cur)?.label)}"><input type="hidden" name="book_id" value="${byId(cur)?cur:''}"><div id="br"></div><input name="page" type="number" min="1" placeholder="Page" value="${n.page||''}"><textarea name="content" rows="5" placeholder="Citation" required>${esc(n.content)}</textarea><select name="category">${opts(same(THEMES),theme(n))}</select>`,
- async f=>{const d=Object.fromEntries(new FormData(f));if(!d.book_id){alert('Choisissez un livre dans la recherche.');throw 0}d.page=+d.page||null;await q(n.id?sb.from('notes_and_words').update(d).eq('id',n.id):sb.from('notes_and_words').insert({...d,kind:'citation'}));});
+ async f=>{const d=Object.fromEntries(new FormData(f));if(!d.book_id){alert('Choisissez un livre dans la recherche.');throw 0}d.page=+d.page||null;await q(n.id?sb.from('notes_and_words').update(d).eq('id',n.id):sb.from('notes_and_words').insert({...d,kind:'citation'}).select().single()).then(row=>{const l=sess();if(l&&!n.id&&row){l.notes??=S.notes.filter(x=>Date.parse(x.created_at)>=l.start).map(x=>x.id);l.notes.push(row.id);keep(l)}});});
  const si=$('#bs'),h=dlg.querySelector('[name=book_id]'),r=$('#br');
  si.oninput=()=>{h.value='';r.innerHTML=si.value?bookItems().filter(i=>norm(i.label).includes(norm(si.value))).slice(0,6).map(i=>`<button type="button" data-v="${i.id}" style="width:100%">${esc(i.label)}</button>`).join(''):'';
   r.querySelectorAll('button').forEach(b=>b.onclick=()=>{h.value=b.dataset.v;si.value=b.textContent;r.innerHTML=''})};
@@ -221,13 +240,14 @@ function menu(){
 function favAuthors(){picker('Auteurs préférés',S.authors.map(a=>({id:a.id,label:(a.is_favorite?'★ ':'☆ ')+a.name})),async id=>{const a=S.authors.find(x=>x.id===id);await q(sb.from('authors').update({is_favorite:!a.is_favorite}).eq('id',id));await load();favAuthors()})}
 async function end(){
  const s=sess(),t=totals(s),dur=secs(s),n=added(s);if(!confirm('Terminer la session ?'))return;
- for(const i of s.items){const b=byId(i.id);if(!b)continue;const fin=finished(i),page=reached(i);
-  await q(sb.from('books').update({current_page:page,...(fin?{status:'termine',finished_at:b.finished_at||today()}:page>i.start&&!isRead(b)?{status:'en_cours',started_at:b.started_at||new Date(s.start).toLocaleDateString('sv')}:{})}).eq('id',b.id))}
- const read=s.items.filter(i=>{const b=byId(i.id);return b?.pages&&i.start<b.pages&&reached(i)>=b.pages}).map(i=>i.id);
- for(const id of read)if(s.items.find(i=>i.id===id).read)await q(sb.from('books').update({reread_count:(byId(id).reread_count||0)+1}).eq('id',id));
+ const read=s.items.filter(finished).map(i=>i.id);
+ for(const i of s.items){const b=byId(i.id);if(!b)continue;const page=reached(i),d={current_page:page};
+  if(read.includes(i.id)){const l=dates(b);Object.assign(d,{status:'termine',finished_at:l[0]||today(),read_dates:[...new Set([...l,today()])].sort()});if(i.read)d.reread_count=(b.reread_count||0)+1}
+  else if(page>i.start&&!isRead(b))Object.assign(d,{status:'en_cours',started_at:b.started_at||new Date(s.start).toLocaleDateString('sv')});
+  await q(sb.from('books').update(d).eq('id',b.id))}
  for(const c of S.challenges.filter(c=>c.auto&&!c.done_at)){const done=[...new Set([...c.done_ids,...read.filter(i=>c.book_ids.includes(i))])];
   await q(sb.from('challenges').update({done_ids:done,done_at:c.book_ids.every(i=>done.includes(i))?new Date().toISOString():null}).eq('id',c.id))}
- await q(sb.from('reading_sessions').insert({started_at:new Date(s.start).toISOString(),ended_at:new Date().toISOString(),duration_seconds:dur,pages_read:t.pages,quotes_added:n,book_ids:s.items.map(i=>i.id)}));
+ await q(sb.from('reading_sessions').insert({started_at:new Date(s.start).toISOString(),ended_at:new Date().toISOString(),duration_seconds:dur,pages_read:t.pages,quotes_added:n,book_ids:s.items.map(i=>i.id),finished_ids:read,status:'completed'}));
  keep(null);await load();
  sheet(`<h3>Bravo pour cette session</h3><p>${new Date().toLocaleDateString('fr-FR')}</p>${s.items.map(i=>`<p><b>${esc(byId(i.id)?.title)}</b></p>`).join('')}<p>Temps : ${clock(dur)}<br>Pages : ${t.pages}<br>Livres terminés : ${t.done}<br>Citations ajoutées : ${n}</p>`);
 }
@@ -238,8 +258,9 @@ const ACT={
  book:id=>{const b=byId(id);sheet(bookFields(b)+`<button type="button" data-a="delbook" data-id="${id}">Supprimer ce livre</button>`,f=>saveBook(f,b))},
  others:()=>picker('À lire et en pause',S.books.filter(b=>!isRead(b)&&b.status!=='en_cours').map(b=>({id:b.id,label:b.title})),ACT.book),
  delbook:async id=>{if(confirm('Supprimer ce livre et ses citations ?')){await q(sb.from('books').delete().eq('id',id));dlg.close();load()}},
- toggle:()=>{const s=sess()||{start:Date.now(),acc:0,since:null,items:[],quotes:0};if(s.since){s.acc+=Date.now()-s.since;s.since=null}else s.since=Date.now();keep(s);render()},
- pick:()=>picker('Choisir un livre',bookItems(),id=>{const s=sess()||{start:Date.now(),acc:0,since:null,items:[],quotes:0},b=byId(id),p=b.status==='termine'&&b.pages&&b.current_page>=b.pages?0:b.current_page||0;if(!s.items.some(i=>i.id===id))s.items.push({id,start:p,page:p,read:byId(id).status==='termine'});keep(s);dlg.close();render()}),
+ park:async()=>{await park();await load()},resume,
+ toggle:()=>{const s=sess()||{start:Date.now(),acc:0,since:null,items:[],notes:[],quotes:0};if(s.since){s.acc+=Date.now()-s.since;s.since=null}else s.since=Date.now();keep(s);render()},
+ pick:()=>picker('Choisir un livre',bookItems(),id=>{const s=sess()||{start:Date.now(),acc:0,since:null,items:[],notes:[],quotes:0},b=byId(id),p=b.pages&&b.current_page>=b.pages?0:b.current_page||0;if(!s.items.some(i=>i.id===id))s.items.push({id,start:p,page:p,read:!!isRead(byId(id))});keep(s);dlg.close();render()}),
  end,note:id=>note(S.notes.find(n=>n.id===id)),
  delnote:async id=>{if(confirm('Supprimer cette citation ?')){await q(sb.from('notes_and_words').delete().eq('id',id));load()}},
  star:async id=>{const n=S.notes.find(x=>x.id===id);await q(sb.from('notes_and_words').update({is_favorite:!n.is_favorite}).eq('id',id));load()},

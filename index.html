@@ -127,7 +127,7 @@ const added=s=>!s?0:s.notes?S.notes.filter(n=>s.notes.includes(n.id)).length:S.n
 const totals=s=>(s?.items||[]).reduce((t,i)=>{t.pages+=Math.max(0,reached(i)-i.start);if(finished(i))t.done++;return t},{pages:0,done:0});
 const when=b=>String((S.sort.startsWith('first')?dates(b)[0]:dates(b).at(-1))||b.date_added||b.created_at||'').slice(0,10);
 function streak(){
- const days=new Set([...S.sessions,...S.paused].filter(x=>x.duration_seconds>=60||x.pages_read>0).map(x=>new Date(x.ended_at).toLocaleDateString('sv')));
+ const days=new Set([...S.sessions,...S.paused].filter(x=>x.duration_seconds>=60||x.pages_read>0).flatMap(x=>[x.started_at,x.ended_at].map(t=>new Date(t).toLocaleDateString('sv'))));
  const d=new Date();d.setHours(12);const day=()=>d.toLocaleDateString('sv');
  if(!days.has(day()))d.setDate(d.getDate()-1);let n=0;while(days.has(day())){n++;d.setDate(d.getDate()-1)}
  return {n,today:days.has(new Date().toLocaleDateString('sv'))};
@@ -155,22 +155,25 @@ const TABS={fav:'M12 20C5 15 3 12 3 8.500C3 4 9 3 12 7c3-4 9-3 9 1.500 0 3.500-2
 const thumbs=ids=>`<div class="row" style="margin:8px 0">${(ids||[]).map(byId).filter(Boolean).map(b=>`<div style="width:46px" title="${esc(b.title)}">${cover(b)}</div>`).join('')}</div>`;
 async function park(){
  const s=sess();if(!s)return;if(s.since){s.acc+=Date.now()-s.since;s.since=null}
- await q(sb.from('reading_sessions').insert({status:'paused',state:s,started_at:new Date(s.start).toISOString(),ended_at:new Date().toISOString(),duration_seconds:secs(s),pages_read:totals(s).pages,quotes_added:added(s),book_ids:s.items.map(i=>i.id)}));keep(null);
+ await q(sb.from('reading_sessions').insert({status:'paused',title:s.title||null,color:s.color||null,state:s,started_at:new Date(s.start).toISOString(),ended_at:new Date().toISOString(),duration_seconds:secs(s),pages_read:totals(s).pages,quotes_added:added(s),book_ids:s.items.map(i=>i.id)}));keep(null);
 }
 async function resume(id){
  const row=S.paused.find(x=>x.id===id);await park();const s=row.state;
  for(const i of s.items){const c=byId(i.id)?.current_page||0;if(!i.read&&c>i.page){i.start+=c-i.page;i.page=c}}
  s.since=Date.now();keep(s);await q(sb.from('reading_sessions').delete().eq('id',id));await load();
 }
+const fresh=()=>({start:Date.now(),acc:0,since:null,items:[],notes:[],quotes:0});
+const tint=c=>c?`style="background:${esc(c)}"`:'';
+const history=()=>`<h3>Historique des sessions</h3>${[...S.sessions].sort((a,b)=>b.ended_at.localeCompare(a.ended_at)).map(x=>{const a=fr(x.started_at),z=fr(x.ended_at);return `<div class="card" ${tint(x.color)}>${x.title?`<h3>${esc(x.title)}</h3>`:''}<b>${a===z?z:a+' – '+z}</b> <small>${clock(x.duration_seconds)}</small><br>${x.pages_read} pages · ${x.finished_ids?x.finished_ids.length:'—'} livre(s) fini(s) · ${x.quotes_added} citation(s)${thumbs(x.book_ids)}</div>`}).join('')||'<p>Aucune session terminée.</p>'}`;
 const VIEWS={
- history(){const l=[...S.sessions].sort((a,b)=>b.ended_at.localeCompare(a.ended_at));return `<h1>Historique</h1><button data-a="go" data-id="session">‹ Retour à la session</button>${l.map(x=>`<div class="card"><b>${fr(x.ended_at)}</b> <small>${clock(x.duration_seconds)}</small><br>${x.pages_read} pages · ${x.finished_ids?x.finished_ids.length:'—'} livre(s) fini(s) · ${x.quotes_added} citation(s)${thumbs(x.book_ids)}</div>`).join('')||'<p>Aucune session terminée.</p>'}`},
  session(){const s=S.live,t=totals(s);return `<h1>Session de lecture</h1>${flame()}<div class="time" id="time">${clock(secs(s))}</div>
- <div class="row"><button class="p grow" data-a="toggle">${!s?'Commencer':s.since?'Mettre en pause':'Reprendre'}</button>${s?'<button class="grow" data-a="end">Terminer</button>':''}</div>
- <div class="three card"><span><h2>${t.pages}</h2>pages</span><span><h2>${t.done}</h2>livres finis</span><span><h2>${added(s)}</h2>citations</span></div>
+ <input data-sess="title" placeholder="Titre de la session (facultatif)" aria-label="Titre de la session" value="${esc(s?.title)}"><label class="row">Couleur de la session<input type="color" data-sess="color" value="${esc(s?.color||'#fffaf3')}" style="width:64px;padding:4px"></label>
+ <div class="row"><button class="p grow" data-a="toggle">${!s||!(s.acc||s.since)?'Commencer':s.since?'Mettre en pause':'Reprendre'}</button>${s?'<button class="grow" data-a="end">Terminer</button>':''}</div>
+ <div class="three card" ${tint(s?.color)}><span><h2>${t.pages}</h2>pages</span><span><h2>${t.done}</h2>livres finis</span><span><h2>${added(s)}</h2>citations</span></div>
  ${(s?.items||[]).map((i,n)=>{const b=byId(i.id);return b?`<div class="card row">${cover(b,'mini')}<span class="grow"><b>${esc(b.title)}</b><br><small>${b.pages?Math.min(100,Math.round(reached(i)/b.pages*100))+' %':''}</small></span><label style="width:90px">Page<input type="number" min="0" data-page="${n}" value="${reached(i)}"></label></div>`:''}).join('')}
  <button data-a="pick">＋ Ajouter un livre à la session</button> ${s?'<button data-a="park">Mettre de côté et ouvrir une autre</button>':''}
- ${S.paused.map(p=>`<div class="card"><b>Session en pause</b> <small>${fr(p.started_at)} · ${clock(p.duration_seconds)} · ${p.pages_read} p.</small>${thumbs(p.book_ids)}<button class="p" data-a="resume" data-id="${p.id}">Reprendre la session</button></div>`).join('')}
- <p><button data-a="go" data-id="history">Historique des sessions</button></p>${challengeList()}`},
+ ${S.paused.map(p=>`<div class="card" ${tint(p.state?.color)}><b>${esc(p.state?.title||'Session en pause')}</b> <small>${fr(p.started_at)} · ${clock(p.duration_seconds)} · ${p.pages_read} p.</small>${thumbs(p.book_ids)}<button class="p" data-a="resume" data-id="${p.id}">Reprendre la session</button></div>`).join('')}
+ ${challengeList()}${history()}`},
  lib(){const list=S.books.filter(b=>(isRead(b)||b.status==='en_cours')&&(!S.genre||b.genres?.includes(S.genre))).sort((a,b)=>when(b).localeCompare(when(a))||String(b.created_at).localeCompare(a.created_at));if(S.sort.endsWith('old'))list.reverse();
   const rows=[];for(let i=0;i<list.length;i+=5)rows.push(list.slice(i,i+5));
   return `<h1>Bibliothèque</h1><div class="two"><select data-set="genre">${opts({'':'Tous les genres',...Object.fromEntries(Object.keys(GENRES).map(g=>[g,g]))},S.genre)}</select><select data-set="sort">${opts({recent:'Dernière lecture ↓',old:'Dernière lecture ↑',first:'Première lecture ↓',firstold:'Première lecture ↑'},S.sort)}</select></div>
@@ -247,7 +250,7 @@ async function end(){
   await q(sb.from('books').update(d).eq('id',b.id))}
  for(const c of S.challenges.filter(c=>c.auto&&!c.done_at)){const done=[...new Set([...c.done_ids,...read.filter(i=>c.book_ids.includes(i))])];
   await q(sb.from('challenges').update({done_ids:done,done_at:c.book_ids.every(i=>done.includes(i))?new Date().toISOString():null}).eq('id',c.id))}
- await q(sb.from('reading_sessions').insert({started_at:new Date(s.start).toISOString(),ended_at:new Date().toISOString(),duration_seconds:dur,pages_read:t.pages,quotes_added:n,book_ids:s.items.map(i=>i.id),finished_ids:read,status:'completed'}));
+ await q(sb.from('reading_sessions').insert({started_at:new Date(s.start).toISOString(),ended_at:new Date().toISOString(),duration_seconds:dur,pages_read:t.pages,quotes_added:n,book_ids:s.items.map(i=>i.id),finished_ids:read,status:'completed',title:s.title||null,color:s.color||null}));
  keep(null);await load();
  sheet(`<h3>Bravo pour cette session</h3><p>${new Date().toLocaleDateString('fr-FR')}</p>${s.items.map(i=>`<p><b>${esc(byId(i.id)?.title)}</b></p>`).join('')}<p>Temps : ${clock(dur)}<br>Pages : ${t.pages}<br>Livres terminés : ${t.done}<br>Citations ajoutées : ${n}</p>`);
 }
@@ -259,8 +262,8 @@ const ACT={
  others:()=>picker('À lire et en pause',S.books.filter(b=>!isRead(b)&&b.status!=='en_cours').map(b=>({id:b.id,label:b.title})),ACT.book),
  delbook:async id=>{if(confirm('Supprimer ce livre et ses citations ?')){await q(sb.from('books').delete().eq('id',id));dlg.close();load()}},
  park:async()=>{await park();await load()},resume,
- toggle:()=>{const s=sess()||{start:Date.now(),acc:0,since:null,items:[],notes:[],quotes:0};if(s.since){s.acc+=Date.now()-s.since;s.since=null}else s.since=Date.now();keep(s);render()},
- pick:()=>picker('Choisir un livre',bookItems(),id=>{const s=sess()||{start:Date.now(),acc:0,since:null,items:[],notes:[],quotes:0},b=byId(id),p=b.pages&&b.current_page>=b.pages?0:b.current_page||0;if(!s.items.some(i=>i.id===id))s.items.push({id,start:p,page:p,read:!!isRead(byId(id))});keep(s);dlg.close();render()}),
+ toggle:()=>{const s=sess()||fresh();if(!s.acc&&!s.since)s.start=Date.now();if(s.since){s.acc+=Date.now()-s.since;s.since=null}else s.since=Date.now();keep(s);render()},
+ pick:()=>picker('Choisir un livre',bookItems(),id=>{const s=sess()||fresh(),b=byId(id),p=b.pages&&b.current_page>=b.pages?0:b.current_page||0;if(!s.items.some(i=>i.id===id))s.items.push({id,start:p,page:p,read:!!isRead(byId(id))});keep(s);dlg.close();render()}),
  end,note:id=>note(S.notes.find(n=>n.id===id)),
  delnote:async id=>{if(confirm('Supprimer cette citation ?')){await q(sb.from('notes_and_words').delete().eq('id',id));load()}},
  star:async id=>{const n=S.notes.find(x=>x.id===id);await q(sb.from('notes_and_words').update({is_favorite:!n.is_favorite}).eq('id',id));load()},
@@ -272,6 +275,7 @@ const ACT={
 };
 document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(el)ACT[el.dataset.a](el.dataset.id)});
 document.addEventListener('change',e=>{const d=e.target.dataset;if(d.set){S[d.set]=e.target.value;render()}if(d.page){const s=sess();s.items[d.page].page=Math.max(0,+e.target.value);keep(s);render()}});
+document.addEventListener('change',e=>{const k=e.target.dataset.sess;if(k){const s=sess()||fresh();s[k]=e.target.value;keep(s);render()}});
 document.addEventListener('input',e=>{if(e.target.name==='rating')e.target.previousElementSibling.style.setProperty('--v',e.target.value*20+'%')});
 document.addEventListener('change',e=>{const t=e.target;if('pre' in t.dataset&&t.files[0]){const l=t.parentElement;l.style.backgroundImage=`url('${URL.createObjectURL(t.files[0])}')`;l.firstChild.textContent=''}
  if(t.name==='current_page'){const f=t.form,p=+f.elements.pages.value,c=+t.value,st=f.elements.status;if(p&&c>=p)st.value='termine';else if(c>0&&st.value!=='en_pause')st.value='en_cours'}});

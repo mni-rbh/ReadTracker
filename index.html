@@ -68,8 +68,9 @@ async function load(){
  const all=(t,o='id')=>q(sb.from(t).select('*').order(o));
  const [books,authors,notes,favs,p,sessions,challenges]=await Promise.all([all('books','created_at'),all('authors','name'),all('notes_and_words','created_at'),all('favorite_books','position'),all('profiles','user_id'),all('reading_sessions','started_at'),all('challenges','created_at')]);
  const uid=(await sb.auth.getUser()).data.user.id;
- Object.assign(S,{uid,books,authors,notes,favs,sessions:sessions.filter(x=>x.status!=='paused'),paused:sessions.filter(x=>x.status==='paused'),challenges,me:p[0]||await q(sb.from('profiles').insert({user_id:uid}).select().single())});
+ Object.assign(S,{uid,books,authors,notes,favs,sessions:sessions.filter(x=>x.status==='completed'),paused:sessions.filter(x=>x.status==='paused'),challenges,me:p[0]||await q(sb.from('profiles').insert({user_id:uid}).select().single())});
  const n=books.filter(isRead).length;if(n>(S.me.books_read_max||0)){await q(sb.from('profiles').update({books_read_max:n}).eq('user_id',uid));S.me.books_read_max=n}
+ await pull();
  render();
 }
 async function upload(f,kind){
@@ -118,7 +119,23 @@ async function saveBook(f,b){
 
 /* écrans */
 const sess=()=>{try{return JSON.parse(localStorage.rt_session||'null')}catch{return null}};
-const keep=s=>{try{s?localStorage.rt_session=JSON.stringify(s):delete localStorage.rt_session}catch{}S.live=s};
+const store=s=>{try{s?localStorage.rt_session=JSON.stringify(s):delete localStorage.rt_session}catch{}S.live=s};
+const rowOf=(s,status)=>({id:s.id,status,title:s.title||null,color:s.color||null,state:s,started_at:new Date(s.start).toISOString(),ended_at:new Date().toISOString(),duration_seconds:secs(s),pages_read:totals(s).pages,quotes_added:added(s),book_ids:s.items.map(i=>i.id)});
+let pushing=Promise.resolve();
+const push=s=>{const row=rowOf(s,'active'),known=s.synced,t=()=>sb.from('reading_sessions');
+ pushing=pushing.then(async()=>{const r=await(known?t().update(row).eq('id',s.id).eq('status','active'):t().upsert(row));const l=sess();if(!r.error&&l?.id===s.id){l.synced=true;store(l)}}).catch(()=>{})};
+const keep=s=>{if(s){s.id||=crypto.randomUUID();s.updated=Date.now()}store(s);if(s)push(s)};
+const key=s=>s?JSON.stringify([s.since,s.acc,s.items,s.title,s.color]):'';
+async function pull(){
+ await pushing;
+ const r=await sb.from('reading_sessions').select('state').eq('status','active').order('ended_at',{ascending:false});if(r.error)return false;
+ const remote=r.data[0]?.state,local=sess(),before=key(local);
+ if(remote){
+  if(local&&!local.id&&(local.acc||local.since||local.items.length)){stop(local);local.id=crypto.randomUUID();await q(sb.from('reading_sessions').insert(rowOf(local,'paused')))}
+  if(local?.id===remote.id&&local.updated>remote.updated)push(local);else store({...remote,synced:true});
+ }else if(local){if(local.synced)store(null);else keep(local)}
+ return key(sess())!==before;
+}
 const secs=s=>s?Math.floor((s.acc+(s.since?Date.now()-s.since:0))/1000):0;
 const clock=n=>[n/3600,n/60%60,n%60].map(x=>String(Math.floor(x)).padStart(2,'0')).join(':');
 const reached=i=>i.read?i.page:Math.max(i.page,byId(i.id)?.current_page||0);
@@ -126,13 +143,19 @@ const finished=i=>{const b=byId(i.id);return !!b&&((!i.read&&b.status==='termine
 const added=s=>!s?0:s.notes?S.notes.filter(n=>s.notes.includes(n.id)).length:S.notes.filter(n=>Date.parse(n.created_at)>=s.start).length;
 const totals=s=>(s?.items||[]).reduce((t,i)=>{t.pages+=Math.max(0,reached(i)-i.start);if(finished(i))t.done++;return t},{pages:0,done:0});
 const when=b=>String((S.sort.startsWith('first')?dates(b)[0]:dates(b).at(-1))||b.date_added||b.created_at||'').slice(0,10);
+const dayOf=t=>new Date(t).toLocaleDateString('sv');
+function dayMap(s){const m={...(s.days||(s.acc?{[dayOf(s.start)]:s.acc/1000}:{}))};
+ for(let a=s.since,b=Date.now();a&&a<b;){const d=new Date(a),e=Math.min(b,new Date(d.getFullYear(),d.getMonth(),d.getDate()+1).getTime());m[dayOf(a)]=(m[dayOf(a)]||0)+(e-a)/1000;a=e}return m}
+function stop(s){s.days=dayMap(s);if(s.since){s.acc+=Date.now()-s.since;s.since=null}}
 function streak(){
- const days=new Set([...S.sessions,...S.paused].filter(x=>x.duration_seconds>=60||x.pages_read>0).flatMap(x=>[x.started_at,x.ended_at].map(t=>new Date(t).toLocaleDateString('sv'))));
- const d=new Date();d.setHours(12);const day=()=>d.toLocaleDateString('sv');
- if(!days.has(day()))d.setDate(d.getDate()-1);let n=0;while(days.has(day())){n++;d.setDate(d.getDate()-1)}
- return {n,today:days.has(new Date().toLocaleDateString('sv'))};
+ const total={},add=(k,v)=>total[k]=(total[k]||0)+v;
+ for(const x of [...S.sessions,...S.paused]){if(x.state?.days)Object.entries(x.state.days).forEach(([k,v])=>add(k,v));else new Set([dayOf(x.started_at),dayOf(x.ended_at)]).forEach(k=>add(k,x.duration_seconds))}
+ if(S.live)Object.entries(dayMap(S.live)).forEach(([k,v])=>add(k,v));
+ const d=new Date();d.setHours(12);const ok=()=>total[dayOf(d)]>=1800,today=ok();
+ if(!today)d.setDate(d.getDate()-1);let n=0;while(ok()){n++;d.setDate(d.getDate()-1)}
+ return {n,today};
 }
-const flame=()=>{const {n,today:t}=streak();return `<div class="card" style="text-align:center"><span style="font-size:${30+Math.min(n,30)}px;${t?'':'filter:grayscale(1);opacity:.5'}">🔥</span><br><b>${n} jour${n>1?'s':''} d’affilée</b><br><small>${t?'Lecture du jour validée':n?'Lisez aujourd’hui pour garder la série':'Lancez votre série'}</small></div>`};
+const flame=()=>{const {n,today:t}=streak();return `<div class="card" style="text-align:center"><span style="font-size:${30+Math.min(n,30)}px;${t?'':'filter:grayscale(1);opacity:.5'}">🔥</span><br><b>${n} jour${n>1?'s':''} d’affilée</b><br><small>${t?'Lecture du jour validée':n?'Lisez 30 minutes aujourd’hui pour garder la série':'Lisez 30 minutes pour lancer votre série'}</small></div>`};
 const gem=(a,b)=>`linear-gradient(135deg,${a},${b},${a})`;
 const BADGES={read:{t:'Livres lus',u:'livres',l:[[0,'Page blanche',gem('#8f877f','#c9c2bb')],[10,'Exploratrice',gem('#1f7a58','#48ad84')],[50,'Bibliothécaire',gem('#1f4a9c','#5080d4')],[100,'Archiviste',gem('#633a96','#9a6bcc')],[150,'Maîtresse des récits',gem('#96183a','#cf4a70')],[250,'Légende littéraire',gem('#8f620d','#d3ac3f')]]},
  streak:{t:'Régularité',u:'jours',l:[[0,'En veille',gem('#69635f','#99938f')],[3,'Premier chapitre',gem('#96531a','#cf8e35')],[7,'Habitude',gem('#27705a','#55a98a')],[14,'Rituel',gem('#1d6380','#3f9bb8')],[30,'Tradition',gem('#2b429b','#5c74cf')],[60,'Dévotion',gem('#851a49','#c6467f')],[100,'Éternité',gem('#2b2148','#4f8fae')]]}};
@@ -154,13 +177,13 @@ function challenge(){
 const TABS={fav:'M12 20C5 15 3 12 3 8.500C3 4 9 3 12 7c3-4 9-3 9 1.500 0 3.500-2 6.500-9 11.500z',stats:'M4 20V11h4v9M10 20V4h4v16M16 20v-6h4v6M3 20h18',dir:'M3 6h6l2 3h10v11H3z'};
 const thumbs=ids=>`<div class="row" style="margin:8px 0">${(ids||[]).map(byId).filter(Boolean).map(b=>`<div style="width:46px" title="${esc(b.title)}">${cover(b)}</div>`).join('')}</div>`;
 async function park(){
- const s=sess();if(!s)return;if(s.since){s.acc+=Date.now()-s.since;s.since=null}
- await q(sb.from('reading_sessions').insert({status:'paused',title:s.title||null,color:s.color||null,state:s,started_at:new Date(s.start).toISOString(),ended_at:new Date().toISOString(),duration_seconds:secs(s),pages_read:totals(s).pages,quotes_added:added(s),book_ids:s.items.map(i=>i.id)}));keep(null);
+ const s=sess();if(!s)return;stop(s);s.id||=crypto.randomUUID();await pushing;
+ await q(sb.from('reading_sessions').upsert(rowOf(s,'paused')));store(null);
 }
 async function resume(id){
- const row=S.paused.find(x=>x.id===id);await park();const s=row.state;
+ const row=S.paused.find(x=>x.id===id);await park();const s={...row.state,id:row.id,synced:false};
  for(const i of s.items){const c=byId(i.id)?.current_page||0;if(!i.read&&c>i.page){i.start+=c-i.page;i.page=c}}
- s.since=Date.now();keep(s);await q(sb.from('reading_sessions').delete().eq('id',id));await load();
+ s.since=Date.now();keep(s);await pushing;await load();
 }
 const fresh=()=>({start:Date.now(),acc:0,since:null,items:[],notes:[],quotes:0});
 const tint=c=>c?`style="background:${esc(c)}"`:'';
@@ -250,8 +273,8 @@ async function end(){
   await q(sb.from('books').update(d).eq('id',b.id))}
  for(const c of S.challenges.filter(c=>c.auto&&!c.done_at)){const done=[...new Set([...c.done_ids,...read.filter(i=>c.book_ids.includes(i))])];
   await q(sb.from('challenges').update({done_ids:done,done_at:c.book_ids.every(i=>done.includes(i))?new Date().toISOString():null}).eq('id',c.id))}
- await q(sb.from('reading_sessions').insert({started_at:new Date(s.start).toISOString(),ended_at:new Date().toISOString(),duration_seconds:dur,pages_read:t.pages,quotes_added:n,book_ids:s.items.map(i=>i.id),finished_ids:read,status:'completed',title:s.title||null,color:s.color||null}));
- keep(null);await load();
+ await pushing;await q(sb.from('reading_sessions').upsert({id:s.id||crypto.randomUUID(),state:{days:dayMap(s)},started_at:new Date(s.start).toISOString(),ended_at:new Date().toISOString(),duration_seconds:dur,pages_read:t.pages,quotes_added:n,book_ids:s.items.map(i=>i.id),finished_ids:read,status:'completed',title:s.title||null,color:s.color||null}));
+ store(null);await load();
  sheet(`<h3>Bravo pour cette session</h3><p>${new Date().toLocaleDateString('fr-FR')}</p>${s.items.map(i=>`<p><b>${esc(byId(i.id)?.title)}</b></p>`).join('')}<p>Temps : ${clock(dur)}<br>Pages : ${t.pages}<br>Livres terminés : ${t.done}<br>Citations ajoutées : ${n}</p>`);
 }
 const ACT={
@@ -262,8 +285,8 @@ const ACT={
  others:()=>picker('À lire et en pause',S.books.filter(b=>!isRead(b)&&b.status!=='en_cours').map(b=>({id:b.id,label:b.title})),ACT.book),
  delbook:async id=>{if(confirm('Supprimer ce livre et ses citations ?')){await q(sb.from('books').delete().eq('id',id));dlg.close();load()}},
  park:async()=>{await park();await load()},resume,
- toggle:()=>{const s=sess()||fresh();if(!s.acc&&!s.since)s.start=Date.now();if(s.since){s.acc+=Date.now()-s.since;s.since=null}else s.since=Date.now();keep(s);render()},
- pick:()=>picker('Choisir un livre',bookItems(),id=>{const s=sess()||fresh(),b=byId(id),p=b.pages&&b.current_page>=b.pages?0:b.current_page||0;if(!s.items.some(i=>i.id===id))s.items.push({id,start:p,page:p,read:!!isRead(byId(id))});keep(s);dlg.close();render()}),
+ toggle:()=>{const s=sess()||fresh();if(!s.acc&&!s.since)s.start=Date.now();if(s.since)stop(s);else s.since=Date.now();keep(s);render()},
+ pick:()=>picker('Choisir un livre',bookItems(),async id=>{await pull();const s=sess()||fresh(),b=byId(id),p=b.pages&&b.current_page>=b.pages?0:b.current_page||0;if(!s.items.some(i=>i.id===id))s.items.push({id,start:p,page:p,read:!!isRead(byId(id))});keep(s);dlg.close();render()}),
  end,note:id=>note(S.notes.find(n=>n.id===id)),
  delnote:async id=>{if(confirm('Supprimer cette citation ?')){await q(sb.from('notes_and_words').delete().eq('id',id));load()}},
  star:async id=>{const n=S.notes.find(x=>x.id===id);await q(sb.from('notes_and_words').update({is_favorite:!n.is_favorite}).eq('id',id));load()},
@@ -273,12 +296,18 @@ const ACT={
  find:()=>picker('Filtrer par livre',bookItems(),id=>{S.bk=id;dlg.close();render()}),all:()=>{S.bk='';render()},
  menu,authors:favAuthors,out:()=>{dlg.close();sb.auth.signOut()}
 };
-document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(el)ACT[el.dataset.a](el.dataset.id)});
-document.addEventListener('change',e=>{const d=e.target.dataset;if(d.set){S[d.set]=e.target.value;render()}if(d.page){const s=sess();s.items[d.page].page=Math.max(0,+e.target.value);keep(s);render()}});
-document.addEventListener('change',e=>{const k=e.target.dataset.sess;if(k){const s=sess()||fresh();s[k]=e.target.value;keep(s);render()}});
+document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(el)act(el.dataset.a,el.dataset.id)});
+async function act(a,id){if(['toggle','end','park','resume','pick'].includes(a)&&await pull())return load();ACT[a](id)}
+document.addEventListener('change',async e=>{const d=e.target.dataset,v=e.target.value;if(d.page||d.sess)await pull();if(d.set){S[d.set]=e.target.value;render()}if(d.page){const s=sess();s.items[d.page].page=Math.max(0,+v);keep(s);render()}});
+document.addEventListener('change',async e=>{const k=e.target.dataset.sess,v=e.target.value;if(k){await pull();const s=sess()||fresh();s[k]=v;keep(s);render()}});
 document.addEventListener('input',e=>{if(e.target.name==='rating')e.target.previousElementSibling.style.setProperty('--v',e.target.value*20+'%')});
 document.addEventListener('change',e=>{const t=e.target;if('pre' in t.dataset&&t.files[0]){const l=t.parentElement;l.style.backgroundImage=`url('${URL.createObjectURL(t.files[0])}')`;l.firstChild.textContent=''}
  if(t.name==='current_page'){const f=t.form,p=+f.elements.pages.value,c=+t.value,st=f.elements.status;if(p&&c>=p)st.value='termine';else if(c>0&&st.value!=='en_pause')st.value='en_cours'}});
+const idle=()=>user&&!dlg.open&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&idle()&&S.page!=='add')load()});
+setInterval(async()=>{if(!document.hidden&&idle()&&S.page==='session'&&await pull())load()},15000);
+let lit=false;
+setInterval(()=>{if(S.live?.since&&idle()&&S.page==='session'){const t=streak().today;if(t&&!lit)render();lit=t}},5000);
 setInterval(()=>{const t=$('#time');if(t)t.textContent=clock(secs(S.live))},1000);
 function login(){
  $('#nav').hidden=true;app.innerHTML=`<h1>Read Tracker</h1><form id="f"><input name="email" type="email" placeholder="E-mail" autocomplete="username" required><input name="code" type="password" placeholder="Code" autocomplete="current-password" required><button class="p">Entrer</button><p id="msg" role="alert"></p></form>`;

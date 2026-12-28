@@ -36,6 +36,17 @@ dialog{border:0;border-radius:18px;background:var(--bg);color:var(--ink);width:m
 .pseudo{font:36px/1.2 "Snell Roundhand","Savoye LET",cursive;font-weight:700}
 .badge{display:inline-block;border:2px solid #ffffffaa;border-radius:20px;padding:4px 12px;margin:2px;min-height:36px;color:#fff;text-shadow:0 1px 2px #000a;box-shadow:0 3px 8px #4a352944;font-size:14px}
 .tabs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+.cal{border-radius:28px;padding:12px 8px}.week{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+.day{border:2px solid transparent;border-radius:16px;background:var(--bg);padding:4px 0;min-height:72px;display:flex;flex-direction:column;align-items:center;gap:3px}.day.now{border-color:var(--choco)}
+.stack{position:relative;width:26px;height:38px}.stack .cover{position:absolute;inset:0;font-size:0;border:1px solid #fff;border-radius:5px}.stack b{position:absolute;right:-9px;bottom:-5px;font-size:10px;background:var(--card);border-radius:9px;padding:0 4px}
+.round-btn{border-radius:50%;width:44px;padding:0;box-shadow:0 3px 10px #4a352922}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}.tile{border-radius:22px;padding:14px 8px;box-shadow:0 5px 14px #4a352918}.tile svg{display:block;margin:0 auto 6px;width:44px;height:44px;padding:9px;border-radius:50%;background:#ecd9c8;fill:none;stroke:var(--choco);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#chrono~.row button{border-radius:99px;min-height:52px}
+.tinted small,.tinted h2,.tinted h3{color:inherit}.tinted .p{border:1px solid #fff}
+.sv{height:220px;border-radius:18px;position:relative;touch-action:none}.sv i{position:absolute;width:22px;height:22px;margin:-11px;border:3px solid #fff;border-radius:50%;box-shadow:0 0 4px #000;pointer-events:none}
+#hue{-webkit-appearance:none;height:22px;min-height:22px;border-radius:99px;padding:0;background:linear-gradient(90deg,red,#ff0,#0f0,#0ff,#00f,#f0f,red)}#hue::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;border-radius:50%;background:#fff;box-shadow:0 1px 5px #0008}
+.sw{width:44px;border-radius:50%;padding:0}
+@keyframes up{from{opacity:0;transform:translateY(24px)}}.wr{animation:up .7s both;text-align:center}
 </style></head><body><main id="app"></main><nav id="nav" hidden></nav><dialog id="dlg"></dialog>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script type="module">
@@ -50,7 +61,7 @@ const OLD={'Idée clé':'Idées clés','Marquant / À garder':'Résonance','Émo
 const theme=n=>THEMES[n.category]?n.category:OLD[n.category]||'Réflexion';
 const DOTS={en_cours:'#d99a4e',termine:'#7f9b6e',a_lire:'#7e97b5',en_pause:'#a89a92'};
 const same=o=>Object.fromEntries(Object.keys(o).map(k=>[k,k]));
-let S={theme:'',onlyFav:false,page:'lib',tab:'fav',genre:'',sort:'recent',bk:'',metric:'count'};
+let S={theme:'',onlyFav:false,page:'session',cal:new Date().toLocaleDateString('sv').slice(0,7),tab:'fav',genre:'',sort:'recent',bk:'',metric:'count'};
 const today=()=>new Date().toLocaleDateString('sv');
 const q=async p=>{const r=await p;if(r.error){alert(r.error.message);throw r.error}return r.data};
 const url=p=>p?sb.storage.from('media').getPublicUrl(p).data.publicUrl:'';
@@ -166,7 +177,7 @@ function badgeSheet(k){
  sheet(`<h3>${t} : ${v} ${u}</h3><svg viewBox="0 0 320 150" width="100%" role="img" aria-label="Graphique des paliers"><polyline fill="none" stroke="#8a6650" stroke-width="3" points="${l.map((_,i)=>x(i)+','+y(i))}"/>${l.map((p,i)=>`<circle cx="${x(i)}" cy="${y(i)}" r="${i===at?10:6}" fill="${p[2].split(',')[2].replace(/\)$/,'')}" stroke="#4a3529"/><text x="${x(i)}" y="146" font-size="11" text-anchor="middle" fill="#4a3529">${p[0]}</text>`).join('')}</svg>
  ${l.map((p,i)=>`<div class="row" style="margin:6px 0"><span class="badge" style="background:${p[2]}">${p[1]}</span><small>${i===l.length-1?p[0]+' '+u+' et plus':'dès '+p[0]+' '+u}${i===at?' · actuel':''}</small></div>`).join('')}`);
 }
-const challengeList=()=>`<h3>Mes défis</h3>${S.challenges.map(c=>{const ids=c.book_ids.filter(byId),n=ids.filter(i=>c.done_ids.includes(i)).length;return `<div class="card"><b>${c.done_at?'✅ ':''}${esc(c.title)}</b><br><small>${c.auto?`Automatique : ${c.done_at?c.book_ids.length:n}/${c.book_ids.length} livre(s)`:'Validation manuelle'}${ids.length?' · '+esc(ids.map(i=>byId(i).title).join(', ')):''}</small><div class="row">${c.auto||c.done_at?'':`<button data-a="valid" data-id="${c.id}">Valider</button>`}<button data-a="delch" data-id="${c.id}">Supprimer</button></div></div>`}).join('')}<button data-a="challenge">＋ Créer un défi</button>`;
+const challengeList=()=>`<h3>Mes défis</h3>${S.challenges.filter(c=>!c.due_date).map(c=>{const ids=c.book_ids.filter(byId),n=ids.filter(i=>c.done_ids.includes(i)).length;return `<div class="card"><b>${c.done_at?'✅ ':''}${esc(c.title)}</b><br><small>${c.auto?`Automatique : ${c.done_at?c.book_ids.length:n}/${c.book_ids.length} livre(s)`:'Validation manuelle'}${ids.length?' · '+esc(ids.map(i=>byId(i).title).join(', ')):''}</small><div class="row">${c.auto||c.done_at?'':`<button data-a="valid" data-id="${c.id}">Valider</button>`}<button data-a="delch" data-id="${c.id}">Supprimer</button></div></div>`}).join('')}<button data-a="challenge">＋ Créer un défi</button>`;
 function challenge(){
  sheet(`<h3>Nouveau défi</h3><input name="title" placeholder="Ex. relire les livres d’une autrice" required><label class="row"><input type="checkbox" name="auto" checked>Validation automatique (sessions)</label><input type="search" id="cs" placeholder="Chercher un titre ou un auteur">
  <div id="cl">${S.books.map(b=>`<label class="row" data-k="${esc(norm(b.title+' '+author(b)))}"><input type="checkbox" name="b" value="${b.id}">${esc(b.title)} <small>${esc(author(b))}</small></label>`).join('')}</div>`,
@@ -186,17 +197,73 @@ async function resume(id){
  s.since=Date.now();keep(s);await pushing;await load();
 }
 const fresh=()=>({start:Date.now(),acc:0,since:null,items:[],notes:[],quotes:0});
-const tint=c=>c?`style="background:${esc(c)}"`:'';
+const dark=c=>/^#[0-9a-f]{6}$/i.test(c)&&[1,3,5].reduce((t,i,n)=>t+parseInt(c.substr(i,2),16)*[.3,.59,.11][n],0)<140;
+const tint=c=>c?`style="background:${esc(c)};color:${dark(c)?'#fff':'#4a3529'}" data-tint`:'';
+/* calendrier */
+const entries=k=>[...S.sessions,...S.paused,...(S.live?[{state:S.live,title:S.live.title,book_ids:S.live.items.map(i=>i.id),pages_read:totals(S.live).pages}]:[])].flatMap(x=>{
+ const st=x.state,days=st===S.live&&st?dayMap(st):st?.days||Object.fromEntries([x.started_at,x.ended_at].map(t=>[dayOf(t),x.duration_seconds]));
+ if(days[k]===undefined)return[];const log=st?.log?.[k],one=Object.keys(days).length===1;
+ return [{title:x.title||st?.title||'Session',time:days[k],log,ids:log?Object.keys(log):st?.books?.[k]||x.book_ids||[],pages:log?Object.values(log).reduce((a,b)=>a+b,0):st?.pages?.[k]??(one?x.pages_read:null)}]});
+function dayBooks(k){const score={};for(const e of entries(k))for(const id of e.ids)score[id]=(score[id]||0)+1+(e.log?.[id]||0);
+ for(const b of S.books)if(dates(b).includes(k))score[b.id]=(score[b.id]||0)+1;
+ return Object.keys(score).filter(byId).sort((a,b)=>score[b]-score[a]).map(byId)}
+const plans=k=>S.challenges.filter(c=>c.due_date===k);
+const reached_goal=c=>c.done_at||entries(c.due_date).some(e=>(e.log?.[c.book_ids[0]]||0)>=(c.target_pages||1));
+const planCard=c=>`<div class="card"><b>${reached_goal(c)?'✅ ':'📖 '}${esc(c.title)}</b><br><small>${fr(c.due_date)}</small>${reached_goal(c)?'':`<div class="row"><button type="button" data-a="valid" data-id="${c.id}">C’est fait</button><button type="button" data-a="later" data-id="${c.id}">Reporter à demain</button><button type="button" data-a="delch" data-id="${c.id}">Non</button></div>`}</div>`;
+function calendar(){
+ const [y,m]=S.cal.split('-').map(Number),first=(new Date(y,m-1,1).getDay()+6)%7,len=new Date(y,m,0).getDate();let cells='';
+ for(let i=0;i<Math.ceil((first+len)/7)*7;i++){const d=new Date(y,m-1,i-first+1),k=dayOf(d);
+  if(d.getMonth()!==m-1){cells+=`<span style="opacity:.3;padding-top:6px">${d.getDate()}</span>`;continue}
+  const l=dayBooks(k);cells+=`<button class="day ${k===today()?'now':''}" data-a="day" data-id="${k}" aria-label="${fr(k)}"><b>${d.getDate()}</b>${l.length?`<span class="stack">${l.slice(0,3).map((b,n)=>`<span class="cover" style="${b.cover_url?`background-image:url('${esc(b.cover_url)}');`:''}transform:translate(${n*4}px,${-n*2}px) rotate(${n*7}deg);z-index:${3-n}"></span>`).join('')}${l.length>1?`<b style="z-index:4">+${l.length-1}</b>`:''}</span>`:plans(k).length?'<span>🔖</span>':''}</button>`}
+ return `<div class="row" style="justify-content:space-between"><button class="round-btn" data-a="month" data-id="-1" aria-label="Mois précédent">‹</button><h3>${new Date(y,m-1).toLocaleDateString('fr-FR',{month:'long',year:'numeric'})}</h3><button class="round-btn" data-a="month" data-id="1" aria-label="Mois suivant">›</button></div>
+ <div class="card cal"><div class="week">${['lun','mar','mer','jeu','ven','sam','dim'].map(d=>`<small>${d}</small>`).join('')}${cells}</div></div>`;
+}
+function daySheet(k){
+ sheet(`<h3>${fr(k)}</h3>${entries(k).map(e=>`<div class="card"><b>${esc(e.title)}</b><br><small>${clock(e.time)} de lecture · ${e.pages??'—'} pages</small>${e.ids.filter(byId).map(id=>`<div class="row">${cover(byId(id),'mini')}<span class="grow">${esc(byId(id).title)}${e.log?`<br><small>${e.log[id]||0} pages</small>`:''}</span></div>`).join('')}</div>`).join('')||'<p>Aucune session ce jour.</p>'}
+ ${S.books.filter(b=>dates(b).includes(k)).map(b=>`<p>🏁 Terminé : ${esc(b.title)}</p>`).join('')}${plans(k).map(planCard).join('')}
+ ${k>=today()?`<h3>Prévoir une lecture</h3><input name="book" list="pl" placeholder="Chercher un livre"><datalist id="pl">${S.books.map(b=>`<option value="${esc(b.title)}">`).join('')}</datalist><input name="n" type="number" min="1" placeholder="Nombre de pages (facultatif)">`:''}`,
+ k>=today()?async f=>{const b=S.books.find(x=>norm(x.title)===norm(f.elements.book.value));if(!b){alert('Choisissez un livre dans la liste.');throw 0}const n=+f.elements.n.value||null;
+  await q(sb.from('challenges').insert({title:`Lire ${n?n+' pages de ':''}${b.title}`,auto:false,book_ids:[b.id],due_date:k,target_pages:n}))}:null);
+}
+/* bilan de l'année */
+const wrappedOn=()=>new Date().getMonth()===11&&new Date().getDate()>=22;
+function wrapped(){
+ const y=today().slice(0,4),l=S.books.filter(b=>dates(b).some(d=>d.startsWith(y))),by={};l.forEach(b=>by[author(b)]=(by[author(b)]||0)+1);const top=Object.entries(by).filter(x=>x[0]).sort((a,b)=>b[1]-a[1])[0];
+ sheet([`<h1>Votre ${y}</h1>`,`<h1>${l.length}</h1>livres lus`,`<h1>${l.reduce((t,b)=>t+(b.pages||0),0)}</h1>pages dans ces livres`,`<h1>${S.notes.filter(n=>n.created_at?.startsWith(y)).length}</h1>citations notées`,`<div class="row" style="justify-content:center">${l.map(b=>`<span class="mini">${cover(b)}</span>`).join('')}</div>`,top?`Votre auteur de l’année<h2>${esc(top[0])}</h2>${top[1]} livre(s)`:''].filter(Boolean).map((h,i)=>`<div class="card wr" style="animation-delay:${i*.8}s">${h}</div>`).join(''));
+}
+/* couleur */
+const hex=(h,s,v)=>'#'+[5,3,1].map(n=>{const k=(n+h/60)%6;return Math.round(255*(v-v*s*Math.max(0,Math.min(k,4-k,1)))).toString(16).padStart(2,'0')}).join('');
+const hsv=c=>{const [r,g,b]=[1,3,5].map(i=>parseInt(c.substr(i,2),16)/255),v=Math.max(r,g,b),d=v-Math.min(r,g,b);return [d?60*(v===r?((g-b)/d+6)%6:v===g?(b-r)/d+2:(r-g)/d+4):0,v?d/v:0,v]};
+function colors(){
+ let [h,sa,v]=hsv(sess()?.color||'#f6d5df');
+ sheet(`<h3>Couleur de la session</h3><div class="sv" id="sv"><i></i></div><input type="range" id="hue" min="0" max="359" aria-label="Teinte"><div class="card" id="prev">Aperçu de la session</div><button type="button" id="padd"></button><div class="row" id="pal"></div>`,
+  async()=>{await pull();const l=sess()||fresh();l.color=hex(h,sa,v);keep(l);await pushing});
+ const draw=()=>{const c=hex(h,sa,v),p=S.me.palette||[],sv=$('#sv');sv.style.background=`linear-gradient(to top,#000,transparent),linear-gradient(to right,#fff,transparent),${hex(h,1,1)}`;
+  sv.firstChild.style.cssText=`left:${sa*100}%;top:${(1-v)*100}%;background:${c}`;$('#prev').style.cssText=`background:${c};color:${dark(c)?'#fff':'#4a3529'}`;
+  $('#padd').textContent=p.includes(c)?'− Retirer de ma palette':'＋ Ajouter à ma palette';
+  $('#pal').innerHTML=p.map(x=>`<button type="button" class="sw" style="background:${x}" data-c="${x}" aria-label="${x}"></button>`).join('');
+  $('#pal').querySelectorAll('button').forEach(e=>e.onclick=()=>{[h,sa,v]=hsv(e.dataset.c);$('#hue').value=h;draw()})};
+ const move=e=>{const r=$('#sv').getBoundingClientRect(),clamp=x=>Math.max(0,Math.min(1,x));sa=clamp((e.clientX-r.left)/r.width);v=1-clamp((e.clientY-r.top)/r.height);draw()};
+ $('#sv').onpointerdown=e=>{e.target.setPointerCapture(e.pointerId);move(e)};$('#sv').onpointermove=e=>{if(e.buttons)move(e)};
+ $('#hue').value=h;$('#hue').oninput=e=>{h=+e.target.value;draw()};
+ $('#padd').onclick=async()=>{const c=hex(h,sa,v),p=S.me.palette||[],palette=p.includes(c)?p.filter(x=>x!==c):[...p,c];await q(sb.from('profiles').update({palette}).eq('user_id',S.uid));S.me.palette=palette;draw()};
+ draw();
+}
+const icon=d=>`<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
+function logPages(s,i,p){const k=dayOf(Date.now());s.log||={};const m=s.log[k]||={};m[i.id]=Math.max(0,(m[i.id]||0)+p-reached(i));i.page=p}
 const history=()=>`<h3>Historique des sessions</h3>${[...S.sessions].sort((a,b)=>b.ended_at.localeCompare(a.ended_at)).map(x=>{const a=fr(x.started_at),z=fr(x.ended_at);return `<div class="card" ${tint(x.color)}>${x.title?`<h3>${esc(x.title)}</h3>`:''}<b>${a===z?z:a+' – '+z}</b> <small>${clock(x.duration_seconds)}</small><br>${x.pages_read} pages · ${x.finished_ids?x.finished_ids.length:'—'} livre(s) fini(s) · ${x.quotes_added} citation(s)${thumbs(x.book_ids)}</div>`}).join('')||'<p>Aucune session terminée.</p>'}`;
 const VIEWS={
- session(){const s=S.live,t=totals(s);return `<h1>Session de lecture</h1>${flame()}<div class="time" id="time">${clock(secs(s))}</div>
- <input data-sess="title" placeholder="Titre de la session (facultatif)" aria-label="Titre de la session" value="${esc(s?.title)}"><label class="row">Couleur de la session<input type="color" data-sess="color" value="${esc(s?.color||'#fffaf3')}" style="width:64px;padding:4px"></label>
- <div class="row"><button class="p grow" data-a="toggle">${!s||!(s.acc||s.since)?'Commencer':s.since?'Mettre en pause':'Reprendre'}</button>${s?'<button class="grow" data-a="end">Terminer</button>':''}</div>
+ session(){const s=S.live,t=totals(s),due=S.challenges.filter(c=>c.due_date&&(c.due_date===today()||c.due_date<today()&&!reached_goal(c)));return `<h1>Session de lecture</h1><button data-a="chrono" style="border-radius:99px">⏱ Aller au chrono</button>
+ ${wrappedOn()?'<button class="card" data-a="wrapped" style="width:100%;border-radius:22px">✨ Votre bilan de l’année est arrivé</button>':''}${calendar()}
+ ${due.length?'<h3>Défis du jour</h3>'+due.map(planCard).join(''):''}${challengeList()}
+ ${flame()}<div id="chrono" class="time"><span id="time">${clock(secs(s))}</span></div>
+ <input data-sess="title" placeholder="Titre de la session (facultatif)" aria-label="Titre de la session" value="${esc(s?.title)}"><button data-a="color" class="row" style="margin:6px 0;border-radius:99px"><span style="width:24px;height:24px;border-radius:50%;background:${esc(s?.color||'#fffaf3')};border:1px solid var(--line)"></span>Couleur de la session</button>
+ <div class="row"><button class="p grow" data-a="toggle">${!s||!(s.acc||s.since)?'▶ Commencer':s.since?'❚❚ Mettre en pause':'▶ Reprendre'}</button>${s?'<button class="grow" data-a="end">✓ Terminer</button>':''}</div>
  <div class="three card" ${tint(s?.color)}><span><h2>${t.pages}</h2>pages</span><span><h2>${t.done}</h2>livres finis</span><span><h2>${added(s)}</h2>citations</span></div>
  ${(s?.items||[]).map((i,n)=>{const b=byId(i.id);return b?`<div class="card row">${cover(b,'mini')}<span class="grow"><b>${esc(b.title)}</b><br><small>${b.pages?Math.min(100,Math.round(reached(i)/b.pages*100))+' %':''}</small></span><label style="width:90px">Page<input type="number" min="0" data-page="${n}" value="${reached(i)}"></label></div>`:''}).join('')}
- <button data-a="pick">＋ Ajouter un livre à la session</button> ${s?'<button data-a="park">Mettre de côté et ouvrir une autre</button>':''}
+ <div class="tiles"><button class="tile" data-a="pick">${icon('M12 6C9 4 6 4 3 5v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1zm0 0v14')}Ajouter un livre</button>${s?`<button class="tile" data-a="park">${icon('M6 3h12v18l-6-4-6 4zM12 7v6M9 10h6')}Mettre de côté</button>`:''}</div>
  ${S.paused.map(p=>`<div class="card" ${tint(p.state?.color)}><b>${esc(p.state?.title||'Session en pause')}</b> <small>${fr(p.started_at)} · ${clock(p.duration_seconds)} · ${p.pages_read} p.</small>${thumbs(p.book_ids)}<button class="p" data-a="resume" data-id="${p.id}">Reprendre la session</button></div>`).join('')}
- ${challengeList()}${history()}`},
+ ${history()}`},
  lib(){const list=S.books.filter(b=>(isRead(b)||b.status==='en_cours')&&(!S.genre||b.genres?.includes(S.genre))).sort((a,b)=>when(b).localeCompare(when(a))||String(b.created_at).localeCompare(a.created_at));if(S.sort.endsWith('old'))list.reverse();
   const rows=[];for(let i=0;i<list.length;i+=5)rows.push(list.slice(i,i+5));
   return `<h1>Bibliothèque</h1><div class="two"><select data-set="genre">${opts({'':'Tous les genres',...Object.fromEntries(Object.keys(GENRES).map(g=>[g,g]))},S.genre)}</select><select data-set="sort">${opts({recent:'Dernière lecture ↓',old:'Dernière lecture ↑',first:'Première lecture ↓',firstold:'Première lecture ↑'},S.sort)}</select></div>
@@ -231,6 +298,7 @@ function render(){
  $('#nav').hidden=false;
  $('#nav').innerHTML=Object.entries(ICONS).map(([k,[l,d]])=>`<button data-a="go" data-id="${k}" aria-label="${l}" class="${S.page===k?'on':''}"><svg viewBox="0 0 24 24"><path d="${d}"/></svg></button>`).join('');
  app.innerHTML=VIEWS[S.page]();
+ app.querySelectorAll('[data-tint]').forEach(e=>e.classList.add('tinted'));
  const a=$('#addf');if(a)a.onsubmit=async e=>{e.preventDefault();const btn=e.submitter;btn.disabled=true;try{await saveBook(a);S.page='lib';await load()}finally{btn.disabled=false}};
 }
 
@@ -273,11 +341,14 @@ async function end(){
   await q(sb.from('books').update(d).eq('id',b.id))}
  for(const c of S.challenges.filter(c=>c.auto&&!c.done_at)){const done=[...new Set([...c.done_ids,...read.filter(i=>c.book_ids.includes(i))])];
   await q(sb.from('challenges').update({done_ids:done,done_at:c.book_ids.every(i=>done.includes(i))?new Date().toISOString():null}).eq('id',c.id))}
- await pushing;await q(sb.from('reading_sessions').upsert({id:s.id||crypto.randomUUID(),state:{days:dayMap(s)},started_at:new Date(s.start).toISOString(),ended_at:new Date().toISOString(),duration_seconds:dur,pages_read:t.pages,quotes_added:n,book_ids:s.items.map(i=>i.id),finished_ids:read,status:'completed',title:s.title||null,color:s.color||null}));
+ await pushing;await q(sb.from('reading_sessions').upsert({id:s.id||crypto.randomUUID(),state:{days:dayMap(s),log:s.log},started_at:new Date(s.start).toISOString(),ended_at:new Date().toISOString(),duration_seconds:dur,pages_read:t.pages,quotes_added:n,book_ids:s.items.map(i=>i.id),finished_ids:read,status:'completed',title:s.title||null,color:s.color||null}));
  store(null);await load();
  sheet(`<h3>Bravo pour cette session</h3><p>${new Date().toLocaleDateString('fr-FR')}</p>${s.items.map(i=>`<p><b>${esc(byId(i.id)?.title)}</b></p>`).join('')}<p>Temps : ${clock(dur)}<br>Pages : ${t.pages}<br>Livres terminés : ${t.done}<br>Citations ajoutées : ${n}</p>`);
 }
 const ACT={
+ day:daySheet,wrapped,color:colors,chrono:()=>$('#chrono').scrollIntoView({behavior:'smooth'}),
+ month:n=>{const [y,m]=S.cal.split('-').map(Number);S.cal=dayOf(new Date(y,m-1+ +n,1)).slice(0,7);render()},
+ later:async id=>{const d=new Date();d.setDate(d.getDate()+1);await q(sb.from('challenges').update({due_date:dayOf(d)}).eq('id',id));dlg.close();load()},
  badge:badgeSheet,challenge,valid:async id=>{await q(sb.from('challenges').update({done_at:new Date().toISOString()}).eq('id',id));load()},
  delch:async id=>{if(confirm('Supprimer ce défi ?')){await q(sb.from('challenges').delete().eq('id',id));load()}},
  go:id=>{S.page=id;S.genre='';render();scrollTo(0,0)},tab:id=>{S.tab=id;render()},close:()=>dlg.close(),
@@ -297,8 +368,8 @@ const ACT={
  menu,authors:favAuthors,out:()=>{dlg.close();sb.auth.signOut()}
 };
 document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(el)act(el.dataset.a,el.dataset.id)});
-async function act(a,id){if(['toggle','end','park','resume','pick'].includes(a)&&await pull())return load();ACT[a](id)}
-document.addEventListener('change',async e=>{const d=e.target.dataset,v=e.target.value;if(d.page||d.sess)await pull();if(d.set){S[d.set]=e.target.value;render()}if(d.page){const s=sess();s.items[d.page].page=Math.max(0,+v);keep(s);render()}});
+async function act(a,id){if(['toggle','end','park','resume','pick'].includes(a)&&await pull())return load();if((a==='valid'||a==='delch')&&dlg.open)dlg.close();ACT[a](id)}
+document.addEventListener('change',async e=>{const d=e.target.dataset,v=e.target.value;if(d.page||d.sess)await pull();if(d.set){S[d.set]=e.target.value;render()}if(d.page){const s=sess();logPages(s,s.items[d.page],Math.max(0,+v));keep(s);render()}});
 document.addEventListener('change',async e=>{const k=e.target.dataset.sess,v=e.target.value;if(k){await pull();const s=sess()||fresh();s[k]=v;keep(s);render()}});
 document.addEventListener('input',e=>{if(e.target.name==='rating')e.target.previousElementSibling.style.setProperty('--v',e.target.value*20+'%')});
 document.addEventListener('change',e=>{const t=e.target;if('pre' in t.dataset&&t.files[0]){const l=t.parentElement;l.style.backgroundImage=`url('${URL.createObjectURL(t.files[0])}')`;l.firstChild.textContent=''}
